@@ -10,7 +10,7 @@ for (const s of STARTERS) {
   out.push(`with owner as (select id from expert_hub.users where email = ${q(EMAIL)}),
 added as (
   insert into expert_hub.items (type, title, summary, category, platforms, tags, visibility, verified, sample, owner_id)
-  select ${q(s.type)}, ${q(s.title)}, ${q(s.summary)}, ${q(s.category)}, ${arr(s.platforms)}, ${arr(s.tags)}, 'public', true, ${q(s.sample)}, id
+  select ${q(s.type)}, ${q(s.title)}, ${q(s.summary)}, ${q(s.category)}, ${arr(s.platforms)}, ${arr(s.tags)}, 'public', false, ${q(s.sample)}, id
   from owner where not exists (select 1 from expert_hub.items i where i.owner_id = owner.id and i.title = ${q(s.title)})
   returning id, owner_id
 )
