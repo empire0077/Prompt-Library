@@ -60,7 +60,6 @@ export interface Prompt {
   
   // Expanded fields added in queries
   owner_name?: string;
-  owner_email?: string;
   category_name?: string;
   tool_name?: string;
   is_favorited?: boolean;
