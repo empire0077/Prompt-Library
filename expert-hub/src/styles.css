@@ -1,36 +1,36 @@
-@import '@fontsource/ibm-plex-sans-thai-looped/thai-400.css';
-@import '@fontsource/ibm-plex-sans-thai-looped/thai-600.css';
-@import '@fontsource/ibm-plex-sans-thai-looped/latin-400.css';
-@import '@fontsource/ibm-plex-sans-thai-looped/latin-600.css';
+@import '@fontsource/noto-sans-thai/thai-400.css';
+@import '@fontsource/noto-sans-thai/thai-600.css';
+@import '@fontsource/noto-sans-thai/latin-400.css';
+@import '@fontsource/noto-sans-thai/latin-600.css';
 
 /* Every colour that differs between the modes is a token here: light first, dark second. */
 :root {
   color-scheme: light dark;
-  --brand: #0b66c3;
-  --bg: light-dark(#f5f7fa, #0e1a2b);
-  --panel: light-dark(#ffffff, #16263c);
-  --well: light-dark(#edf2f8, #0e1a2b);
-  --field: light-dark(#ffffff, #0e1a2b);
-  --pop: light-dark(#ffffff, #223650);
-  --pop-button: light-dark(#e1e8f1, #0e1a2b);
-  --raised: light-dark(#e1e8f1, #223650);
-  --raised-hover: light-dark(#d0dbe8, #2d4565);
-  --line: light-dark(#cfd8e3, #34496a);
-  --edge: light-dark(#6c7c93, #6f88ab);
-  --ink: light-dark(#14233a, #eef4fb);
-  --soft: light-dark(#4a5b73, #b1c1d6);
-  --hint: light-dark(#5c6c83, #93a6c0);
-  --strong: light-dark(#0b4a8f, #9accff);
-  --strong-hover: light-dark(#083a72, #c2e0ff);
-  --on-strong: light-dark(#ffffff, #0e1a2b);
-  --focus: light-dark(#0b66c3, #ffd84d);
-  --bar: light-dark(#2a72c0, #6fb1f5);
-  --rank: light-dark(#7390b3, #6f88ab);
-  --veil: light-dark(rgba(245, 247, 250, .88), rgba(14, 26, 43, .84));
-  --night: #0e1a2b;
+  --brand: #d81f2a;
+  --bg: light-dark(#f6f6f6, #141414);
+  --panel: light-dark(#ffffff, #1f1f1f);
+  --well: light-dark(#f0f0f0, #141414);
+  --field: light-dark(#ffffff, #141414);
+  --pop: light-dark(#ffffff, #2b2b2b);
+  --pop-button: light-dark(#e5e5e5, #141414);
+  --raised: light-dark(#e5e5e5, #333333);
+  --raised-hover: light-dark(#d4d4d4, #454545);
+  --line: light-dark(#d9d9d9, #404040);
+  --edge: light-dark(#767676, #808080);
+  --ink: light-dark(#1c1c1c, #f5f5f5);
+  --soft: light-dark(#565656, #bcbcbc);
+  --hint: light-dark(#696969, #a0a0a0);
+  --strong: light-dark(#c3121f, #d81f2a);
+  --strong-hover: light-dark(#9c0e19, #b31721);
+  --on-strong: #ffffff;
+  --focus: light-dark(#1c1c1c, #ffffff);
+  --bar: light-dark(#c3121f, #ef5a63);
+  --rank: light-dark(#8a8a8a, #808080);
+  --veil: light-dark(rgba(246, 246, 246, .88), rgba(20, 20, 20, .84));
+  --night: #141414;
   /* Category colours are pulled towards one tone, so rows sit together. */
-  --cover-keep: 58%;
-  --cover-tone: #12325c;
+  --cover-keep: 80%;
+  --cover-tone: #1f1f1f;
   --slot: #ffd84d;
   --star: light-dark(#9a5b00, #ffd84d);
   --pink: light-dark(#b0157d, #ff8fd8);
@@ -44,7 +44,7 @@
   --t-l: 23px;
   --t-xl: clamp(25px, 2.6vw, 32px);
   --t-hero: clamp(31px, 3.8vw, 46px);
-  --font: 'IBM Plex Sans Thai Looped', system-ui, sans-serif;
+  --font: 'Noto Sans Thai', system-ui, sans-serif;
   --gutter: clamp(16px, 4vw, 56px);
 }
 * { box-sizing: border-box; min-width: 0; }
