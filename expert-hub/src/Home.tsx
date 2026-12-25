@@ -55,20 +55,21 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
           <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปประชุม" aria-label="ค้นหาจากงานที่ต้องทำ"
             onChange={e => setQuery(e.target.value)} autoComplete="off" />
         </label>
-        <div className="under-search">
-          <div className="chips">
-            {TASKS.map(t => <button key={t} className="chip" onClick={() => setQuery(t)}>{t}</button>)}
-          </div>
-          <label className="job-pick">แนะนำให้ตรงกับงานของ
-            <select id="job" value={job ?? ''} onChange={e => setJob(e.target.value || null)}>
-              <option value="">ทุกตำแหน่ง</option>
-              {JOBS.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
-            </select>
-          </label>
+        <div className="chips">
+          {TASKS.map(t => <button key={t} className="chip" onClick={() => setQuery(t)}>{t}</button>)}
         </div>
       </section>
 
-      <section className="stories" aria-label="เรื่องเด่น">
+      <header className="stories-head">
+        <h2 id="stories-title">เรื่องเด่น</h2>
+        <label className="job-pick">แนะนำให้ตรงกับงานของ
+          <select id="job" value={job ?? ''} onChange={e => setJob(e.target.value || null)}>
+            <option value="">ทุกตำแหน่ง</option>
+            {JOBS.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
+          </select>
+        </label>
+      </header>
+      <section className="stories" aria-labelledby="stories-title">
         {stories.map((s, n) => (
           <a key={s.scene} className={`story ${n === 0 ? 'lead-story' : ''}`} href={s.href}>
             <span className="story-text"><b>{s.title}</b><span>{s.text}</span><span className="pill">{s.go}</span></span>
