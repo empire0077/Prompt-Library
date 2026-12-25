@@ -1,12 +1,14 @@
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORIES, JOBS } from '../shared/categories';
-import { popularity, recommend, TYPE_NAMES } from '../shared/search';
+import { CATEGORIES, JOBS, jobsFor } from '../shared/categories';
+import { popularity, recommend } from '../shared/search';
 import type { Item } from '../shared/types';
 import { Cover } from './Cover';
 import { useHub } from './hub';
 import { Card, Rail } from './Rail';
 
+/** Cards in one row of the home page. The rest are one click away, in the full list. */
+const ROW = 8;
 const TASKS = ['ทำสไลด์นำเสนอ', 'สรุปการประชุม', 'วิเคราะห์ข้อมูล', 'ร่าง TOR', 'ประเมินความเสี่ยง'];
 
 export default function Home({ setQuery }: { setQuery(q: string): void }) {
@@ -17,7 +19,7 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
   const liked = useMemo(
     () => [...new Set([...catalog.favorites.map(id => byId.get(id)), ...recent])].filter(i => !!i),
     [catalog.favorites, recent, byId]);
-  const picks = useMemo(() => recommend(items, job, liked), [items, job, liked]);
+  const picks = useMemo(() => recommend(items, job, liked, ROW), [items, job, liked]);
   const jobInfo = JOBS.find(j => j.id === job);
   const rows = useMemo(() => {
     const first = jobInfo?.categories ?? [];
@@ -39,18 +41,24 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
   return (
     <>
       <section className="hero">
-        <div className="wall" aria-hidden="true">{wall.map(i => <Cover key={i.id} item={i} />)}</div>
         <div className="hero-text">
           <h1>วันนี้ให้ AI ช่วยงานอะไร</h1>
           <label className="big-search">
             <Search aria-hidden="true" />
-            <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ" aria-label="ค้นหา AI Expert"
+            <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปรายงานประชุม" aria-label="ค้นหาจากงานที่ต้องทำ"
               onChange={e => setQuery(e.target.value)} autoComplete="off" />
           </label>
           <div className="chips">
             {TASKS.map(t => <button key={t} className="chip" onClick={() => setQuery(t)}>{t}</button>)}
           </div>
+          {!recent.length && (
+            <ol className="start" aria-label="วิธีเริ่มใช้">
+              <li>ค้นหางานที่ต้องทำ</li><li>เติมช่องสีเหลือง</li><li>คัดลอกไปวางใน AI</li>
+            </ol>
+          )}
         </div>
+        {/* Decoration comes last, so the search box is first for anything that reads the page as text. */}
+        <div className="wall" aria-hidden="true">{wall.map(i => <Cover key={i.id} item={i} />)}</div>
       </section>
 
       <CategoryBar stops={[
@@ -73,22 +81,23 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
       {short.length > 0 && <div className="pairs">{short.map(r => <CategoryRow key={r.slug} {...r} />)}</div>}
 
       {recent.length > 0 && <Rail id="row-recent" title="ใช้ล่าสุด">{recent.map(i => <Card key={i.id} item={i} />)}</Rail>}
-      {!jobInfo && picks.length > 0 && <Rail title="แนะนำสำหรับคุณ">{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>}
+      {!jobInfo && picks.length > 0 && <Rail title="จากที่คุณเคยใช้และเก็บไว้">{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>}
       {top.length > 0 && (
-        <Rail id="row-top" title="10 อันดับที่ใช้มากที่สุด" className="top10">
+        <Rail id="row-top" title="10 อันดับที่ใช้มากที่สุด" className="top10" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>}>
           {top.map((i, n) => <div className="ranked" key={i.id}><span className="rank" aria-hidden="true">{n + 1}</span><Card item={i} /></div>)}
         </Rail>
       )}
-      {skills.length > 0 && <Rail id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>}>{skills.map(i => <Card key={i.id} item={i} />)}</Rail>}
-      {workers.length > 0 && <Rail id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>}>{workers.map(i => <Card key={i.id} item={i} />)}</Rail>}
+      {skills.length > 0 && <Rail id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>}>{skills.slice(0, ROW).map(i => <Card key={i.id} item={i} />)}</Rail>}
+      {workers.length > 0 && <Rail id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>}>{workers.slice(0, ROW).map(i => <Card key={i.id} item={i} />)}</Rail>}
     </>
   );
 }
 
 function CategoryRow({ slug, name, items }: { slug: string; name: string; items: Item[] }) {
+  const who = jobsFor(slug).slice(0, 2).join(' ');
   return (
     <Rail id={`row-${slug}`} title={name} hint={<a href={`#cat-${slug}`}>ดูทั้งหมด {items.length}<span className="sr"> รายการใน{name}</span></a>}>
-      {items.slice(0, 16).map(i => <Card key={i.id} item={i} note={TYPE_NAMES[i.type]} />)}
+      {items.slice(0, ROW).map(i => <Card key={i.id} item={i} note={who && `เหมาะกับ${who}`} />)}
     </Rail>
   );
 }

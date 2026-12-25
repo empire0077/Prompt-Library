@@ -3,20 +3,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { CATEGORIES, PLATFORMS } from '../shared/categories';
 import { bracketsToSlots, emptyContent, fieldsOf, skillMeta } from '../shared/content';
 import { generate, LIMITS, OUTPUTS, type Brief } from '../shared/generate';
-import { TYPE_NAMES } from '../shared/search';
+import { TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import { ITEM_TYPES, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step } from '../shared/types';
 import { call } from './client';
 import { TYPE_ICONS } from './Cover';
 import { Quality } from './Detail';
 import { go, useHub } from './hub';
 
-const ABOUT: Record<ItemType, string> = {
-  prompt: 'คำสั่งพร้อมช่องให้เติม ใช้ครั้งละงาน',
-  skill: 'ไฟล์ SKILL.md ที่สอนให้ AI ทำงานหนึ่งเป็น',
-  agent: 'บทบาทถาวร ตั้งเป็น GPT, Gem หรือ Project ได้',
-  workflow: 'ลำดับงานหลายขั้น มีจุดให้คนตรวจ',
-  team: 'หลายบทบาท ทำงานส่งต่อกัน',
-};
 const SKILL_TEMPLATE = '---\nname: ชื่อ-skill-ภาษาอังกฤษ\ndescription: ทำอะไร และ AI ควรใช้เมื่อไหร่\n---\n\n# ชื่องาน\n\n## ขั้นตอน\n1. \n2. \n\n## รูปแบบผลลัพธ์\n\n## ข้อห้าม\n- ';
 const blankStep = (): Step => ({ title: '', by: 'ai', prompt: '', output: '' });
 const blankRole = (): Role => ({ name: '', duty: '', prompt: '' });
@@ -61,7 +54,7 @@ export default function Editor({ id }: { id: number | null }) {
         <div className="choices">
           {ITEM_TYPES.map(t => {
             const Icon = TYPE_ICONS[t];
-            return <button key={t} onClick={() => { setDraft(starter(t)); setAsking(t === 'prompt'); }}><Icon size={30} /><b>{TYPE_NAMES[t]}</b><span>{ABOUT[t]}</span></button>;
+            return <button key={t} onClick={() => { setDraft(starter(t)); setAsking(t === 'prompt'); }}><Icon size={30} /><b>{TYPE_NAMES[t]}</b><span>{TYPE_ABOUT[t]}</span></button>;
           })}
         </div>
       </div>

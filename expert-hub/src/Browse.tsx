@@ -1,6 +1,7 @@
+import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { CATEGORIES, PLATFORMS } from '../shared/categories';
-import { popularity, search, TYPE_NAMES } from '../shared/search';
+import { CATEGORIES, JOBS, PLATFORMS } from '../shared/categories';
+import { popularity, search, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import { ITEM_TYPES, type ItemType } from '../shared/types';
 import { call } from './client';
 import { useHub } from './hub';
@@ -9,28 +10,36 @@ import { Grid } from './Rail';
 export default function Browse({ query, setQuery, title, types = ITEM_TYPES, category: startCategory = '' }: {
   query: string; setQuery(q: string): void; title: string; types?: ItemType[]; category?: string;
 }) {
-  const { catalog } = useHub();
+  const { catalog, askSignIn } = useHub();
   const [type, setType] = useState<ItemType | ''>('');
   const [category, setCategory] = useState(startCategory);
   const [platform, setPlatform] = useState('');
   const [sort, setSort] = useState('best');
   const [tag, setTag] = useState('');
+  const [job, setJob] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [open, setOpen] = useState(false); // on phones the filters stay folded until asked for
   useEffect(() => setCategory(startCategory), [startCategory]);
 
   const scoped = useMemo(() => catalog.items.filter(i => types.includes(i.type)), [catalog.items, types]);
   const matched = useMemo(() => search(scoped, query), [scoped, query]);
+  const filtered = useMemo(() => {
+    const work = JOBS.find(j => j.id === job)?.categories;
+    return matched.filter(i =>
+      (!category || i.category === category) && (!work || work.includes(i.category)) && (!platform || i.platforms.includes(platform))
+      && (!tag || i.tags.some(t => t.toLowerCase() === tag)) && (!saved || catalog.favorites.includes(i.id)));
+  }, [matched, category, job, platform, tag, saved, catalog.favorites]);
   const shown = useMemo(() => {
-    const list = matched.filter(i =>
-      (!type || i.type === type) && (!category || i.category === category) && (!platform || i.platforms.includes(platform)) && (!tag || i.tags.includes(tag)));
+    const list = filtered.filter(i => !type || i.type === type);
     if (sort === 'uses') list.sort((a, b) => b.uses - a.uses);
     else if (sort === 'rating') list.sort((a, b) => b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount);
     else if (sort === 'new') list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     else if (!query.trim()) list.sort((a, b) => popularity(b) - popularity(a));
     return list;
-  }, [matched, type, category, platform, tag, sort, query]);
+  }, [filtered, type, sort, query]);
   const tags = useMemo(() => {
     const count = new Map<string, number>();
-    for (const i of matched) for (const t of i.tags) count.set(t, (count.get(t) ?? 0) + 1);
+    for (const i of matched) for (const t of new Set(i.tags.map(t => t.toLowerCase()))) count.set(t, (count.get(t) ?? 0) + 1);
     return [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t]) => t);
   }, [matched]);
 
@@ -41,20 +50,30 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
     return () => clearTimeout(timer);
   }, [query, matched.length, scoped.length]);
 
-  const clear = () => { setType(''); setCategory(''); setPlatform(''); setTag(''); setQuery(''); };
+  const clear = () => { setType(''); setCategory(''); setPlatform(''); setTag(''); setJob(''); setSaved(false); setQuery(''); };
+  const active = [category !== startCategory, job, platform, saved].filter(Boolean).length;
   return (
     <div className="page">
       <h1>{query.trim() ? `ผลการค้นหา ${query.trim()}` : title}</h1>
-      <div className="filters">
-        {types.length > 1 && (
-          <select id="f-type" aria-label="ประเภท" value={type} onChange={e => setType(e.target.value as ItemType | '')}>
-            <option value="">ทุกประเภท</option>
-            {types.map(t => <option key={t} value={t}>{TYPE_NAMES[t]}</option>)}
-          </select>
-        )}
+      {types.length > 1 && (
+        <>
+          <div className="types" role="group" aria-label="ประเภท">
+            {(['', ...types] as const).map(t => (
+              <button key={t} aria-pressed={type === t} onClick={() => setType(t)}>{t ? TYPE_NAMES[t] : 'ทั้งหมด'} <span>{t ? filtered.filter(i => i.type === t).length : filtered.length}</span></button>
+            ))}
+          </div>
+          {type && <p className="note">{TYPE_NAMES[type]} คือ{TYPE_ABOUT[type]}</p>}
+        </>
+      )}
+      <button className="btn small unfold" aria-expanded={open} aria-controls="filters" onClick={() => setOpen(!open)}><SlidersHorizontal size={18} aria-hidden="true" />ตัวกรอง{active > 0 && ` (${active})`}</button>
+      <div className={`filters ${open ? 'open' : ''}`} id="filters">
         <select id="f-category" aria-label="หมวดหมู่" value={category} onChange={e => setCategory(e.target.value)}>
           <option value="">ทุกหมวด</option>
           {CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+        </select>
+        <select id="f-job" aria-label="ตำแหน่งงาน" value={job} onChange={e => setJob(e.target.value)}>
+          <option value="">ทุกตำแหน่ง</option>
+          {JOBS.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
         </select>
         <select id="f-platform" aria-label="เครื่องมือ AI" value={platform} onChange={e => setPlatform(e.target.value)}>
           <option value="">ทุกเครื่องมือ AI</option>
@@ -66,8 +85,9 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
           <option value="rating">คะแนนสูงสุด</option>
           <option value="new">ใหม่ล่าสุด</option>
         </select>
-        <span role="status">{shown.length} รายการ</span>
+        <button className={`chip ${saved ? 'on' : ''}`} aria-pressed={saved} onClick={() => (catalog.me ? setSaved(!saved) : askSignIn('เข้าสู่ระบบเพื่อดูรายการโปรดของคุณ'))}>เฉพาะรายการโปรด</button>
       </div>
+      <p className="count" role="status">{shown.length} รายการ</p>
       {tags.length > 1 && (
         <div className="chips tags" role="group" aria-label="แท็ก">
           {tags.map(t => <button key={t} className={`chip ${tag === t ? 'on' : ''}`} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)}>{t}</button>)}

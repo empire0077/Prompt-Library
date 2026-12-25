@@ -44,3 +44,15 @@ export const JOBS: { id: string; name: string; categories: string[] }[] = [
   { id: 'academic', name: 'นักวิชาการ', categories: ['academic', 'presentation', 'knowledge-management'] },
   { id: 'support', name: 'สายสนับสนุน', categories: ['document', 'procurement', 'hr'] },
 ];
+
+/** Job roles that meet this kind of work often. Empty when no role stands out. */
+export const jobsFor = (category: string) => JOBS.filter(j => j.categories.includes(category)).map(j => j.name);
+
+const CAUTIONS: Record<string, string> = {
+  procurement: 'ตรวจเงื่อนไขกับระเบียบจัดซื้อจัดจ้างฉบับปัจจุบันและผู้รับผิดชอบก่อนใช้จริง',
+  finance: 'ตรวจตัวเลขและสมมติฐานกับข้อมูลต้นทางก่อนใช้ตัดสินใจ',
+  hr: 'ลบชื่อและข้อมูลส่วนบุคคลของพนักงานหรือผู้สมัครก่อนวางใน AI',
+  'data-analytics': 'ลบข้อมูลที่ระบุตัวลูกค้าหรือผู้ใช้ไฟฟ้าก่อนวางใน AI และตรวจตัวเลขซ้ำ',
+};
+export const cautionFor = (category: string) =>
+  CAUTIONS[category] ?? 'ตรวจคำตอบก่อนใช้จริง และอย่าวางข้อมูลลับหรือข้อมูลส่วนบุคคลใน AI';

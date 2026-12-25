@@ -113,8 +113,8 @@ export default function App() {
   const itemId = itemIn(hash);
   const editId = /^edit-\d+$/.test(page) ? Number(page.slice(5)) : null;
   const catSlug = page.startsWith('cat-') ? page.slice(4) : '';
-  const browse = searching || page === 'skills' || !!catSlug;
-  const nav = [['home', 'หน้าแรก'], ['skills', 'Skills'], ['workforce', 'AI Workforce'], ['mine', 'ของฉัน'], ['insights', 'สถิติ']];
+  const browse = searching || page === 'explore' || page === 'skills' || !!catSlug;
+  const nav = [['home', 'หน้าแรก'], ['explore', 'สำรวจ'], ['skills', 'Skills'], ['workforce', 'AI Workforce'], ['mine', 'ของฉัน'], ['insights', 'สถิติ']];
   const clearSearch = () => setQueryNow('');
 
   return (
@@ -125,7 +125,7 @@ export default function App() {
         <nav aria-label="เมนูหลัก">{nav.map(([k, name]) => <a key={k} href={`#${k}`} aria-current={page === k && !searching ? 'page' : undefined} onClick={clearSearch}>{name}</a>)}</nav>
         {(searching || past || page !== 'home') && (
           <label className={`search ${!searching && page === 'home' ? 'late' : ''}`}><Search size={18} aria-hidden="true" />
-            <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหา AI Expert" placeholder="พิมพ์งานที่ต้องทำ" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" />
+            <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" />
             {query && <button onClick={clearSearch} aria-label="ล้างคำค้น"><X size={16} /></button>}
           </label>
         )}
@@ -139,7 +139,7 @@ export default function App() {
 
       <main id="main" tabIndex={-1}>
         {browse ? <Browse key={searching ? 'search' : page} query={query} setQuery={setQueryNow} types={!searching && page === 'skills' ? SKILLS : undefined}
-            category={searching ? '' : catSlug} title={page === 'skills' ? 'Skills' : catSlug ? categoryOf(catSlug).name : 'ทั้งหมด'} />
+            category={searching ? '' : catSlug} title={page === 'skills' ? 'Skills' : catSlug ? categoryOf(catSlug).name : 'สำรวจทั้งหมด'} />
           : page === 'workforce' ? <Workforce />
           : page === 'mine' ? <Mine />
           : page === 'insights' ? <Insights />

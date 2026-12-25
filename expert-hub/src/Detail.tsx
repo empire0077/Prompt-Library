@@ -1,9 +1,9 @@
-import { BadgeCheck, Check, Copy, Download, ExternalLink, FolderPlus, Heart, Link2, Pencil, Star, Trash2, User as Person, X } from 'lucide-react';
+import { BadgeCheck, Check, Copy, Download, ExternalLink, FolderPlus, Heart, Link2, Pencil, Star, Trash2, TriangleAlert, User as Person, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { categoryOf, PLATFORMS } from '../shared/categories';
+import { categoryOf, cautionFor, jobsFor, PLATFORMS } from '../shared/categories';
 import { compile, fieldsOf, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
-import { similar, TYPE_NAMES } from '../shared/search';
+import { similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import type { Content, Item, ItemDetail, Variable } from '../shared/types';
 import { call, download, getClient } from './client';
 import { CoverArt, TYPE_ICONS } from './Cover';
@@ -95,6 +95,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
             {item.ratingCount > 0 && <span><Star size={16} fill="currentColor" aria-hidden="true" />{item.ratingAvg.toFixed(1)} ({item.ratingCount})</span>}
             {item.uses > 0 && <span>ใช้แล้ว {item.uses.toLocaleString()} ครั้ง</span>}
             <span>โดย {item.ownerName}</span>
+            <span>เวอร์ชัน {item.version} อัปเดต {dateTh(item.updatedAt)}</span>
           </p>
         </div>
       </header>
@@ -112,6 +113,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
             : <button className="btn" onClick={() => setSure(true)}><Trash2 size={18} />ลบ</button>)}
         </div>
         {saving && <SaveTo item={item} />}
+        <Guide item={item} content={content} />
 
         <Use item={item} content={content} sample={sample} />
 
@@ -133,6 +135,24 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
       </div>
       {related.length > 0 && <Rail title="ใกล้เคียงกัน">{related.map(i => <Card key={i.id} item={i} />)}</Rail>}
     </>
+  );
+}
+
+/** What to know before using an item. Built only from what the item really holds. */
+function Guide({ item, content }: { item: Item; content: Content }) {
+  const fields = fieldsOf(item.type, content).map(f => f.label || f.name.replace(/_/g, ' '));
+  const who = jobsFor(item.category);
+  const last = content.steps.at(-1)?.output;
+  return (
+    <section className="guide" aria-label="ก่อนเริ่มใช้">
+      <dl>
+        <div><dt>{TYPE_NAMES[item.type]} คืออะไร</dt><dd>{TYPE_ABOUT[item.type]}</dd></div>
+        {who.length > 0 && <div><dt>เหมาะกับ</dt><dd>{who.join(', ')}</dd></div>}
+        <div><dt>ต้องเตรียม</dt><dd>{fields.length ? fields.slice(0, 4).join(', ') + (fields.length > 4 ? ` และอีก ${fields.length - 4} ช่อง` : '') : 'ไม่มีช่องให้เติม แนบข้อมูลของคุณต่อใน AI ได้เลย'}</dd></div>
+        <div><dt>สิ่งที่ได้</dt><dd>{last || (item.hasSample ? 'กดดู "ตัวอย่างผลลัพธ์" ด้านล่าง' : 'เจ้าของยังไม่ได้ใส่ตัวอย่างผลลัพธ์')}</dd></div>
+      </dl>
+      <p><TriangleAlert size={18} aria-hidden="true" />{cautionFor(item.category)}{!item.verified && ' รายการนี้ยังไม่มีผู้ดูแลรับรอง'}</p>
+    </section>
   );
 }
 

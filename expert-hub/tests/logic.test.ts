@@ -4,7 +4,7 @@ import { bracketsToSlots, compile, emptyContent, fieldsOf, shapeOf, skillMeta } 
 import { generate } from '../shared/generate';
 import { MemoryStore } from '../shared/memoryStore';
 import { checksFor, scoreOf } from '../shared/quality';
-import { recommend, search, shortTitle, similar } from '../shared/search';
+import { benefit, recommend, search, shortTitle, similar } from '../shared/search';
 import { STARTERS } from '../shared/starters';
 
 const items = await MemoryStore.fromSeeds(STARTERS).listItems(null);
@@ -113,4 +113,17 @@ test('skill front matter is read', () => {
 test('short titles drop the shared opening words', () => {
   assert.deepEqual(shortTitle('ผู้เชี่ยวชาญด้านการวิเคราะห์ SWOT (SWOT Expert)'), { main: 'วิเคราะห์ SWOT', sub: 'SWOT Expert' });
   assert.deepEqual(shortTitle('[PEA TOR Draft] โครงร่าง'), { main: 'โครงร่าง', sub: 'PEA TOR Draft' });
+});
+
+test('search finds items by what people call their type', () => {
+  assert.equal(search(items, 'agent')[0].type, 'agent');
+  assert.equal(search(items, 'สร้างทีม AI ช่วยงาน')[0].type, 'team');
+  assert.equal(search(items, 'workflow')[0].type, 'workflow');
+});
+
+test('cards lead with what an item does, not with background', () => {
+  assert.equal(benefit('การนำเสนอที่ดีไม่ง่าย Prompt นี้ช่วยวิเคราะห์สไลด์'), 'ช่วยวิเคราะห์สไลด์');
+  assert.equal(benefit('ผู้ช่วยด้านงบประมาณ ช่วยจัดสรรงบ'), 'ช่วยจัดสรรงบ');
+  assert.equal(benefit('AI จะช่วยวิเคราะห์ Funnel'), 'ช่วยวิเคราะห์ Funnel');
+  assert.equal(benefit('แปลงบันทึกเป็นรายงาน'), 'แปลงบันทึกเป็นรายงาน');
 });

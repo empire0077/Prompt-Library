@@ -7,7 +7,8 @@ const CONCEPTS: string[][] = [
   ['ประชุม', 'meeting', 'minutes'],
   ['สรุป', 'ย่อความ', 'ย่อ', 'summary', 'summarize'],
   ['วิเคราะห์', 'analysis', 'analyze', 'analyzer'],
-  ['ข้อมูล', 'data', 'excel', 'power bi', 'dax'],
+  ['ข้อมูล', 'data', 'power bi', 'dax'],
+  ['excel', 'เอ็กเซล', 'spreadsheet', 'csv'],
   ['โค้ด', 'โปรแกรม', 'พัฒนาระบบ', 'code', 'coding', 'programming', 'software', 'developer', 'full stack'],
   ['จัดซื้อ', 'จัดจ้าง', 'พัสดุ', 'ผู้ขาย', 'procurement', 'tor', 'ขอบเขตของงาน'],
   ['งบประมาณ', 'การเงิน', 'ลงทุน', 'ต้นทุน', 'budget', 'finance', 'investment', 'roi'],
@@ -25,12 +26,15 @@ const CONCEPTS: string[][] = [
   ['หนังสือราชการ', 'บันทึกข้อความ', 'จดหมาย', 'อีเมล', 'email', 'memo'],
   ['กระบวนการ', 'ขั้นตอนการทำงาน', 'process', 'workflow', 'lean'],
   ['ผู้บริหาร', 'executive'],
+  ['ทีม ai', 'multi-agent', 'multi agent', 'ai team'],
+  ['agent', 'เอเจนต์', 'เอเจนท์'],
+  ['skill', 'สกิล'],
   ['รายงาน', 'report'],
   ['ไฟฟ้า', 'มิเตอร์', 'สถานีย่อย', 'smart grid', 'meter', 'substation'],
   ['ตรวจ', 'รีวิว', 'review', 'audit', 'checklist'],
 ];
 
-const STOP = new Set(['ช่วย', 'ทำ', 'การ', 'ของ', 'ให้', 'ที่', 'และ', 'หรือ', 'เป็น', 'ใน', 'จาก', 'กับ', 'ด้วย', 'อยาก', 'ต้องการ', 'ผม', 'ฉัน', 'ดิฉัน', 'เรา', 'จะ', 'ได้', 'มี', 'หา', 'งาน', 'เพื่อ', 'สำหรับ', 'แบบ', 'หน่อย', 'ครับ', 'ค่ะ', 'ความ', 'ตัว', 'the', 'a', 'an', 'for', 'to', 'of', 'and', 'my', 'me', 'prompt', 'พรอมต์', 'help']);
+const STOP = new Set(['ช่วย', 'ทำ', 'การ', 'ของ', 'ให้', 'ที่', 'และ', 'หรือ', 'เป็น', 'ใน', 'จาก', 'กับ', 'ด้วย', 'อยาก', 'ต้องการ', 'ผม', 'ฉัน', 'ดิฉัน', 'เรา', 'จะ', 'ได้', 'มี', 'หา', 'งาน', 'เพื่อ', 'สำหรับ', 'แบบ', 'หน่อย', 'ครับ', 'ค่ะ', 'ความ', 'ตัว', 'the', 'a', 'an', 'for', 'to', 'of', 'and', 'my', 'me', 'prompt', 'พรอมต์', 'help', 'สร้าง', 'ช่วยงาน', 'ai', 'เอไอ']);
 
 const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 const isLatin = (s: string) => /^[\x00-\x7f]+$/.test(s);
@@ -60,9 +64,15 @@ export function parseQuery(query: string): string[][] {
   return ideas;
 }
 
+/** What people call each kind of item, so that "agent" or "ทีม AI" finds them. */
+const TYPE_WORDS: Record<ItemType, string> = {
+  prompt: '', skill: 'skill', agent: 'agent', workflow: 'workflow ลำดับงาน', team: 'ทีม ai multi-agent',
+};
+
 const FIELDS: [(i: Item) => string, number][] = [
   [i => i.title, 6],
   [i => i.tags.join(' '), 5],
+  [i => TYPE_WORDS[i.type], 5],
   [i => categoryOf(i.category).name + ' ' + i.category, 3],
   [i => i.summary, 2],
 ];
@@ -156,3 +166,20 @@ export function shortTitle(title: string): { main: string; sub: string } {
 export const TYPE_NAMES: Record<ItemType, string> = {
   prompt: 'Prompt', skill: 'Skill', agent: 'Agent', workflow: 'Workflow', team: 'ทีม AI',
 };
+
+export const TYPE_ABOUT: Record<ItemType, string> = {
+  prompt: 'คำสั่งพร้อมช่องให้เติม ใช้ครั้งละงาน',
+  skill: 'ไฟล์ SKILL.md ที่สอนให้ AI ทำงานหนึ่งเป็น',
+  agent: 'บทบาทถาวร ตั้งเป็น GPT, Gem หรือ Project ได้',
+  workflow: 'ลำดับงานหลายขั้น มีจุดให้คนตรวจ',
+  team: 'หลายบทบาท ทำงานส่งต่อกัน',
+};
+
+/** The part of a summary that says what the item does. Many open with background or a job title first. */
+export function benefit(summary: string): string {
+  const s = summary.replace(/\s+/g, ' ').trim();
+  const said = s.match(/^AI จะ(ช่วย.*)/)
+    ?? s.match(/(?:Prompt|พรอมต์)\s*นี้\s*(?:ถูก)?((?:ช่วย|ทำหน้าที่|ออกแบบมา).*)/i)
+    ?? s.match(/^(?:ผู้ช่วย|ผู้เชี่ยวชาญ).*?(?:ที่|\s)(ช่วย.*)/);
+  return (said ? said[1] : s.replace(/^(?:Prompt|พรอมต์)\s*(?=สำหรับ)/i, '')).trim();
+}

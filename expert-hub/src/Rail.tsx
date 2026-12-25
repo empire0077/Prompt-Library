@@ -1,7 +1,7 @@
 import { BadgeCheck, ChevronLeft, ChevronRight, Heart, Star } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { categoryOf } from '../shared/categories';
-import { TYPE_NAMES } from '../shared/search';
+import { benefit } from '../shared/search';
 import type { Item } from '../shared/types';
 import { Cover } from './Cover';
 import { compact, useHub } from './hub';
@@ -15,8 +15,9 @@ export function Card({ item, note }: { item: Item; note?: string }) {
       <button className={`fav ${faved ? 'on' : ''}`} aria-pressed={faved} aria-label={`รายการโปรด: ${item.title}`} onClick={() => toggleFavorite(item)}>
         <Heart size={18} fill={faved ? 'currentColor' : 'none'} />
       </button>
+      <p className="card-text">{benefit(item.summary)}</p>
       <p className="card-meta">
-        <span>{note ?? `${TYPE_NAMES[item.type]} ${categoryOf(item.category).name}`}</span>
+        <span>{note ?? categoryOf(item.category).name}</span>
         {item.verified && <BadgeCheck size={15} aria-label="ผ่านการตรวจสอบ" className="verified" />}
         {item.ratingCount > 0 && <span className="num"><Star size={13} fill="currentColor" aria-hidden="true" />{item.ratingAvg.toFixed(1)}</span>}
         {item.uses > 0 && <span className="num">ใช้ {compact(item.uses)} ครั้ง</span>}

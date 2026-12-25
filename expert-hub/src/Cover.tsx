@@ -1,6 +1,6 @@
 import { Bot, FileText, Package, Users, Workflow } from 'lucide-react';
 import { categoryOf } from '../shared/categories';
-import { shortTitle } from '../shared/search';
+import { shortTitle, TYPE_NAMES } from '../shared/search';
 import type { Item, ItemType } from '../shared/types';
 
 export const TYPE_ICONS = { prompt: FileText, skill: Package, agent: Bot, workflow: Workflow, team: Users } satisfies Record<ItemType, unknown>;
@@ -101,7 +101,7 @@ export function Cover({ item }: { item: Item }) {
     <span className="cover" style={{ '--c': categoryOf(item.category).color } as React.CSSProperties}>
       <CoverArt item={item} />
       <span className="cover-text">
-        <Icon size={16} aria-hidden="true" />
+        <span className="cover-type"><Icon size={16} aria-hidden="true" />{TYPE_NAMES[item.type]}</span>
         <b>{main}</b>
         {sub && <small>{sub}</small>}
       </span>
