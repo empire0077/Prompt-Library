@@ -7,7 +7,7 @@ import type { Content } from './types';
  */
 const content = (c: Partial<Content>): Content => ({ blocks: [], variables: [], steps: [], roles: [], ...c });
 const ANY = ['chatgpt', 'claude', 'gemini', 'copilot', 'coremind'];
-const base = { visibility: 'public', platforms: ANY, note: 'ตัวอย่างเริ่มต้น', verified: true, ownerName: 'AI Expert Hub' } as const;
+const base = { visibility: 'public', platforms: ANY, note: 'ตัวอย่างเริ่มต้น', verified: false, ownerName: 'AI Expert Hub' } as const;
 
 export const STARTERS: Seed[] = [
   {
