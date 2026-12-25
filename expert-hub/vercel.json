@@ -5,9 +5,9 @@
   "outputDirectory": "dist",
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/(.*)",
       "has": [{ "type": "host", "value": "(aiexperthub|ai-expert-hub-eight)\\.vercel\\.app" }],
-      "destination": "https://prompthub.nawapat.tech/:path*",
+      "destination": "https://prompthub.nawapat.tech/$1",
       "permanent": false
     }
   ],
