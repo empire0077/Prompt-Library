@@ -5,13 +5,14 @@ import { popularity, recommend } from '../shared/search';
 import type { Item } from '../shared/types';
 import { Cover } from './Cover';
 import { useHub } from './hub';
-import { Card, Rail } from './Rail';
+import type { Look } from './look';
+import { Card, Grid, Rail } from './Rail';
 
 /** Cards in one row of the home page. The rest are one click away, in the full list. */
 const ROW = 8;
 const TASKS = ['ทำสไลด์นำเสนอ', 'สรุปการประชุม', 'วิเคราะห์ข้อมูล', 'ร่าง TOR', 'ประเมินความเสี่ยง'];
 
-export default function Home({ setQuery }: { setQuery(q: string): void }) {
+export default function Home({ setQuery, look }: { setQuery(q: string): void; look: Look }) {
   const { catalog, recent, job, setJob, byId } = useHub();
   const { items } = catalog;
   const ranked = useMemo(() => [...items].sort((a, b) => popularity(b) - popularity(a)), [items]);
@@ -27,9 +28,11 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
       .map(slug => ({ slug, name: CATEGORIES.find(c => c.slug === slug)!.name, items: ranked.filter(i => i.category === slug) }))
       .filter(r => r.items.length);
   }, [ranked, jobInfo]);
-  // Categories with one or two items share a line, so they do not leave empty rows.
-  const long = rows.filter(r => r.items.length > 2);
-  const short = rows.filter(r => r.items.length <= 2);
+  // A category with only a few items would leave most of its row empty, so those share one row.
+  const long = rows.filter(r => r.items.length > 3);
+  const few = rows.filter(r => r.items.length <= 3).flatMap(r => r.items);
+  const [cat, setCat] = useState('');
+  const open = rows.find(r => r.slug === cat) ?? rows[0];
   const wall = useMemo(() => {
     // One cover per category in turn, so the wall shows the whole range.
     const groups = rows.map(r => r.items);
@@ -37,6 +40,17 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
   }, [rows]);
   const skills = ranked.filter(i => i.type === 'skill');
   const workers = ranked.filter(i => ['agent', 'workflow', 'team'].includes(i.type));
+
+  const picked = picks.length > 0 && (
+    <Rail title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'}>{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>
+  );
+  const topTen = top.length > 0 && (
+    <Rail id="row-top" title="10 อันดับที่ใช้มากที่สุด" className="top10" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>}>
+      {top.map((i, n) => <div className="ranked" key={i.id}><span className="rank" aria-hidden="true">{n + 1}</span><Card item={i} /></div>)}
+    </Rail>
+  );
+  const skillRow = (n: number) => skills.length > 0 && <Rail id="row-skills" title="Skills สำหรับติดตั้งใน AI" className={n === 4 ? 'four' : ''} hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>}>{skills.slice(0, n).map(i => <Card key={i.id} item={i} />)}</Rail>;
+  const workRow = (n: number) => workers.length > 0 && <Rail id="row-workforce" title="AI Workforce พร้อมเข้าทีม" className={n === 4 ? 'four' : ''} hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>}>{workers.slice(0, n).map(i => <Card key={i.id} item={i} />)}</Rail>;
 
   return (
     <>
@@ -61,13 +75,22 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
         <div className="wall" aria-hidden="true">{wall.map(i => <Cover key={i.id} item={i} />)}</div>
       </section>
 
-      <CategoryBar stops={[
-        ...[...long, ...short].map(r => ({ id: `row-${r.slug}`, name: r.name })),
-        ...(recent.length ? [{ id: 'row-recent', name: 'ใช้ล่าสุด' }] : []),
-        ...(top.length ? [{ id: 'row-top', name: '10 อันดับ' }] : []),
-        ...(skills.length ? [{ id: 'row-skills', name: 'Skills' }] : []),
-        ...(workers.length ? [{ id: 'row-workforce', name: 'AI Workforce' }] : []),
-      ]} />
+      {look.home === 'rows' ? (
+        <CategoryBar stops={[
+          ...long.map(r => ({ id: `row-${r.slug}`, name: r.name })),
+          ...(few.length ? [{ id: 'row-few', name: 'หมวดอื่นๆ' }] : []),
+          ...(recent.length ? [{ id: 'row-recent', name: 'ใช้ล่าสุด' }] : []),
+          ...(top.length ? [{ id: 'row-top', name: '10 อันดับ' }] : []),
+          ...(skills.length ? [{ id: 'row-skills', name: 'Skills' }] : []),
+          ...(workers.length ? [{ id: 'row-workforce', name: 'AI Workforce' }] : []),
+        ]} />
+      ) : (
+        <nav className="catbar" aria-label="เลือกหมวด">
+          <ul>{rows.map(r => (
+            <li key={r.slug}><button aria-current={open?.slug === r.slug ? 'true' : undefined} onClick={() => { setCat(r.slug); document.getElementById('row-cat')?.scrollIntoView(); }}>{r.name}</button></li>
+          ))}</ul>
+        </nav>
+      )}
 
       <label className="job-pick">จัดเรียงให้ตรงกับงานของ
         <select id="job" value={job ?? ''} onChange={e => setJob(e.target.value || null)}>
@@ -76,19 +99,31 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
         </select>
       </label>
 
-      {jobInfo && picks.length > 0 && <Rail title={`แนะนำสำหรับ${jobInfo.name}`}>{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>}
-      {long.map(r => <CategoryRow key={r.slug} {...r} />)}
-      {short.length > 0 && <div className="pairs">{short.map(r => <CategoryRow key={r.slug} {...r} />)}</div>}
-
-      {recent.length > 0 && <Rail id="row-recent" title="ใช้ล่าสุด">{recent.map(i => <Card key={i.id} item={i} />)}</Rail>}
-      {!jobInfo && picks.length > 0 && <Rail title="จากที่คุณเคยใช้และเก็บไว้">{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>}
-      {top.length > 0 && (
-        <Rail id="row-top" title="10 อันดับที่ใช้มากที่สุด" className="top10" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>}>
-          {top.map((i, n) => <div className="ranked" key={i.id}><span className="rank" aria-hidden="true">{n + 1}</span><Card item={i} /></div>)}
-        </Rail>
+      {look.home === 'rows' ? (
+        <>
+          {jobInfo && picked}
+          {long.map(r => <CategoryRow key={r.slug} {...r} />)}
+          {few.length > 0 && <Rail id="row-few" title="หมวดอื่นๆ" hint={<a href="#explore">ดูทุกหมวด</a>}>{few.map(i => <Card key={i.id} item={i} />)}</Rail>}
+          {recent.length > 0 && <Rail id="row-recent" title="ใช้ล่าสุด">{recent.map(i => <Card key={i.id} item={i} />)}</Rail>}
+          {!jobInfo && picked}
+          {topTen}
+          {skillRow(ROW)}
+          {workRow(ROW)}
+        </>
+      ) : (
+        <>
+          {topTen}
+          {picked}
+          {skillRow(4)}
+          {workRow(4)}
+          {open && (
+            <section className="rail" id="row-cat">
+              <header><h2>{open.name}</h2><a href={`#cat-${open.slug}`}>ดูทั้งหมด {open.items.length}<span className="sr"> รายการใน{open.name}</span></a></header>
+              <div className="page-grid"><Grid items={open.items.slice(0, ROW)} /></div>
+            </section>
+          )}
+        </>
       )}
-      {skills.length > 0 && <Rail id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>}>{skills.slice(0, ROW).map(i => <Card key={i.id} item={i} />)}</Rail>}
-      {workers.length > 0 && <Rail id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>}>{workers.slice(0, ROW).map(i => <Card key={i.id} item={i} />)}</Rail>}
     </>
   );
 }
