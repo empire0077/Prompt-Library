@@ -98,12 +98,13 @@ input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-colo
 
 /* Header */
 .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px 22px; padding: 10px var(--gutter); background: var(--bg); }
-.logo { display: flex; align-items: center; gap: 10px; font: 600 var(--t-m)/1 var(--font); text-decoration: none; white-space: nowrap; }
+.logo { flex: none; display: flex; align-items: center; gap: 10px; font: 600 var(--t-m)/1 var(--font); text-decoration: none; white-space: nowrap; }
 .logo svg { width: 32px; height: 32px; }
 .top nav { display: flex; gap: 4px; flex: none; }
 .top nav a { flex: none; padding: 9px 11px; text-decoration: none; color: var(--soft); white-space: nowrap; border-radius: 6px; }
 .top nav a:hover { color: var(--ink); }
 .top nav a[aria-current] { color: var(--ink); font-weight: 600; }
+.top .btn { flex: none; }
 .spacer { flex: 1; margin-left: -22px; }
 .search { position: relative; flex: 0 1 380px; min-width: 150px; display: flex; align-items: center; }
 .search svg { position: absolute; left: 12px; }
@@ -333,7 +334,7 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .btn.small, .chip, .link { min-height: 44px; }
   .fav { width: 44px; height: 44px; }
 }
-@media (max-width: 1160px) {
+@media (max-width: 1240px) {
   .top:has(~ main .catbar) { position: static; }
   .catbar { top: 0; }
   .search.late { display: none; }
