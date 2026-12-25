@@ -94,12 +94,18 @@ Search query: "${query}"`,
 
 // Environment parameters setup
 const PORT = 3000;
-const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:STNPawkB5xngiTen@db.hlybhumzqmvvtdwrzdat.supabase.co:5432/postgres';
 
-const CANDIDATE_STRINGS: string[] = []; // No longer strictly needed as we build dynamically in ensureConnected
+// Credentials come only from environment variables. Never add fallback values here:
+// this repository is public.
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
 
 let activeSql: any = null;
-let activeConnectionStringUsed: string = '';
 let connectionPromise: Promise<any> | null = null;
 
 async function ensureConnected(): Promise<any> {
@@ -107,118 +113,24 @@ async function ensureConnected(): Promise<any> {
   if (connectionPromise) return connectionPromise;
 
   connectionPromise = (async () => {
+    let client: any = null;
     try {
-      console.log('Resolving Supabase Connection dynamically...');
-      
-      const candidates: string[] = [];
-      if (process.env.DATABASE_URL) {
-        candidates.push(process.env.DATABASE_URL);
-      }
+      const connStr = requireEnv('DATABASE_URL');
+      const isLocal = connStr.includes('localhost') || connStr.includes('127.0.0.1');
 
-      // Add pooler URLs for all primary Supabase / AWS regions
-      const REGIONS = [
-        'ap-southeast-1', // Singapore (highly likely)
-        'ap-northeast-1', // Tokyo
-        'ap-northeast-2', // Seoul
-        'ap-southeast-2', // Sydney
-        'ap-south-1',      // Mumbai
-        'us-east-1',      // N. Virginia
-        'us-east-2',      // Ohio
-        'us-west-1',      // N. California
-        'us-west-2',      // Oregon
-        'eu-central-1',   // Frankfurt
-        'eu-west-1',      // Ireland
-        'eu-west-2',      // London
-        'eu-west-3',      // Paris
-        'ca-central-1',   // Canada
-        'sa-east-1',      // Sao Paulo
-      ];
-
-      for (const r of REGIONS) {
-        // Port 6543 (Transaction mode - highly recommended for serverless/Vercel functions)
-        candidates.push(`postgresql://postgres.hlybhumzqmvvtdwrzdat:STNPawkB5xngiTen@aws-0-${r}.pooler.supabase.com:6543/postgres`);
-        candidates.push(`postgresql://postgres.hlybhumzqmvvtdwrzdat:STNPawkB5xngiTen@aws-1-${r}.pooler.supabase.com:6543/postgres`);
-        // Port 5432 (Session mode fallback)
-        candidates.push(`postgresql://postgres.hlybhumzqmvvtdwrzdat:STNPawkB5xngiTen@aws-0-${r}.pooler.supabase.com:5432/postgres`);
-        candidates.push(`postgresql://postgres.hlybhumzqmvvtdwrzdat:STNPawkB5xngiTen@aws-1-${r}.pooler.supabase.com:5432/postgres`);
-      }
-
-      // Direct IPv4/IPv6 host fallback (works locally, but fails on IPv4-only serverless hosts lacking IPv6)
-      candidates.push('postgresql://postgres:STNPawkB5xngiTen@db.hlybhumzqmvvtdwrzdat.supabase.co:5432/postgres');
-
-      const uniqueCandidates = Array.from(new Set(candidates)).filter(Boolean);
-
-      console.log(`Starting concurrent connection checks to ${uniqueCandidates.length} potential database endpoints...`);
-
-      const result = await new Promise<{ sql: any; connStr: string }>((resolve, reject) => {
-        let resolved = false;
-        let finishedCount = 0;
-        const clients: any[] = [];
-        const errors: string[] = [];
-
-        const handleSuccess = (client: any, connStr: string) => {
-          if (!resolved) {
-            resolved = true;
-            console.log(`Successfully completed pooler discovery check. Target found: ${connStr.replace(/:[^:@\s]+@/, ':***@')}`);
-            // Close all other connection clients
-            clients.forEach((c) => {
-              if (c !== client) {
-                c.end().catch(() => {});
-              }
-            });
-            resolve({ sql: client, connStr });
-          } else {
-            // Already resolved by a faster candidates, terminate this client
-            client.end().catch(() => {});
-          }
-        };
-
-        const handleFailure = (client: any, connStr: string, errMsg: string) => {
-          finishedCount++;
-          // Safe logging of the warning
-          if (!resolved) {
-            console.warn(`Connection attempt failed for: ${connStr.replace(/:[^:@\s]+@/, ':***@')}. Error: ${errMsg}`);
-          }
-          errors.push(`${connStr.replace(/:[^:@\s]+@/, ':***@')} failed: ${errMsg}`);
-          try {
-            client.end().catch(() => {});
-          } catch (_) {}
-
-          if (finishedCount === uniqueCandidates.length && !resolved) {
-            reject(new Error(`All connection pooler and direct database candidates failed on this host.\nErrors:\n${errors.join('\n')}`));
-          }
-        };
-
-        uniqueCandidates.forEach((connStr) => {
-          const parsedIsLocal = connStr.includes('localhost') || connStr.includes('127.0.0.1');
-          
-          try {
-            const client = postgres(connStr, {
-              ssl: parsedIsLocal ? undefined : { rejectUnauthorized: false },
-              connect_timeout: 4, // Cap at 4s for concurrent lookups
-              prepare: false
-            });
-            clients.push(client);
-
-            client`SELECT 1`
-              .then(() => handleSuccess(client, connStr))
-              .catch((err) => handleFailure(client, connStr, err.message || String(err)));
-          } catch (err: any) {
-            finishedCount++;
-            errors.push(`${connStr.replace(/:[^:@\s]+@/, ':***@')} config error: ${err.message || String(err)}`);
-            if (finishedCount === uniqueCandidates.length && !resolved) {
-              reject(new Error(`All database connection pool configurations failed.\nErrors:\n${errors.join('\n')}`));
-            }
-          }
-        });
+      client = postgres(connStr, {
+        ssl: isLocal ? undefined : { rejectUnauthorized: false },
+        connect_timeout: 10,
+        prepare: false
       });
+      await client`SELECT 1`;
 
-      activeSql = result.sql;
-      activeConnectionStringUsed = result.connStr;
+      activeSql = client;
       return activeSql;
     } catch (err: any) {
-      connectionPromise = null; // Clear key on failures to allow retries
-      console.error('DATABASE CONCURRENT DISCOVERY FAILED:', err.message || err);
+      connectionPromise = null; // Clear on failure to allow retries
+      if (client) client.end().catch(() => {});
+      console.error('DATABASE CONNECTION FAILED:', err.message || err);
       throw err;
     }
   })();
@@ -376,8 +288,11 @@ app.use(cookieParser());
     const origin = (req.query.origin as string) || getBaseUrl(req);
     const redirectUri = `${origin}/api/auth/google/callback`;
 
-    // Retrieve global oauth secrets from dev metadata
-    const clientId = process.env.OAUTH_CLIENT_ID || '1054148354047-t4nlna2oomnkiguf16m1krg1a4q3rrpl.apps.googleusercontent.com';
+    const clientId = process.env.OAUTH_CLIENT_ID;
+    if (!clientId) {
+      console.error('Missing required environment variable: OAUTH_CLIENT_ID');
+      return res.status(500).json({ error: 'Google sign-in is not configured' });
+    }
 
     const params = new URLSearchParams({
       client_id: clientId,
@@ -403,8 +318,8 @@ app.use(cookieParser());
     try {
       const origin = state || getBaseUrl(req);
       const redirectUri = `${origin}/api/auth/google/callback`;
-      const clientId = process.env.OAUTH_CLIENT_ID || '1054148354047-t4nlna2oomnkiguf16m1krg1a4q3rrpl.apps.googleusercontent.com';
-      const clientSecret = process.env.OAUTH_CLIENT_SECRET || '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';
+      const clientId = requireEnv('OAUTH_CLIENT_ID');
+      const clientSecret = requireEnv('OAUTH_CLIENT_SECRET');
 
       // 1. Swap authorization code for access credentials
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
