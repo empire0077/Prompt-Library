@@ -3,19 +3,24 @@ import { keep, remember } from './client';
 
 export type Theme = 'light' | 'dark';
 const DEVICE = matchMedia('(prefers-color-scheme: dark)');
+const root = document.documentElement;
 
-/** The person's own choice wins; until they make one, the page follows their device. */
+/** The person's own choice wins; until they make one, the page follows whatever it is shown in. */
 const chosen = () => remember<Theme | null>('theme', null);
-const paint = (theme: Theme | null) => {
-  if (theme) document.documentElement.dataset.mode = theme;
-  else delete document.documentElement.dataset.mode;
+const surrounding = (): Theme => {
+  const scheme = getComputedStyle(root).colorScheme;
+  return scheme === 'light' || scheme === 'dark' ? scheme : DEVICE.matches ? 'dark' : 'light';
 };
-paint(chosen());
+// "important", because a page that hosts this one may set a colour scheme of its own.
+const paint = (theme: Theme) => root.style.setProperty('color-scheme', theme, 'important');
+
+const first = chosen();
+if (first) paint(first);
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => chosen() ?? (DEVICE.matches ? 'dark' : 'light'));
+  const [theme, setTheme] = useState<Theme>(() => chosen() ?? surrounding());
   useEffect(() => {
-    const follow = () => { if (!chosen()) setTheme(DEVICE.matches ? 'dark' : 'light'); };
+    const follow = () => { if (!chosen()) setTheme(surrounding()); };
     DEVICE.addEventListener('change', follow);
     return () => DEVICE.removeEventListener('change', follow);
   }, []);
