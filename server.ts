@@ -5,6 +5,13 @@ import postgres from 'postgres';
 import cookieParser from 'cookie-parser';
 import fs from 'fs';
 import { GoogleGenAI } from '@google/genai';
+import {
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_MS,
+  createSessionToken,
+  isAdminEmail,
+  verifySessionToken
+} from './server/session';
 
 let aiClient: GoogleGenAI | null = null;
 function getGeminiClient() {
@@ -189,23 +196,48 @@ app.use(cookieParser());
     return process.env.APP_URL || 'https://ais-dev-2l3ubinr7srjsynlak4f5g-7348092307.asia-southeast1.run.app';
   };
 
-  // Retrieve current session user email
-  const getSessionEmail = (req: express.Request) => {
-    // Read from browser cookies
-    return req.cookies?.session_email || null;
-  };
+  const adminEmails = (process.env.ADMIN_EMAILS || 'nawapat@gmail.com')
+    .split(',')
+    .map(e => e.trim().toLowerCase())
+    .filter(Boolean);
+
+  const sessionCookieOptions = {
+    secure: true,
+    sameSite: 'none',
+    httpOnly: true
+  } as const;
+
+  // Sessions are signed with a key derived from this secret, so replacing the
+  // Google secret also signs everyone out.
+  const getSessionSecret = () => requireEnv('OAUTH_CLIENT_SECRET');
 
   const getAuthorizedUser = async (req: express.Request) => {
-    const email = getSessionEmail(req);
-    if (!email) return null;
+    const token = req.cookies?.[SESSION_COOKIE];
+    if (!token) return null;
     try {
-      const [user] = await sql`SELECT * FROM users WHERE email = ${email} LIMIT 1`;
+      const userId = verifySessionToken(token, getSessionSecret());
+      if (!userId) return null;
+      const [user] = await sql`SELECT * FROM users WHERE id = ${userId} LIMIT 1`;
       return user || null;
     } catch (err) {
       console.error('Failed to look up authorized session user:', err);
       return null;
     }
   };
+
+  // Returns the prompt only if this visitor may read it: public, their own, or admin.
+  const getReadablePrompt = async (req: express.Request, id: string) => {
+    const [prompt] = await sql`
+      SELECT id, owner_user_id, visibility, current_version_id FROM prompts WHERE id = ${id} LIMIT 1
+    `;
+    if (!prompt) return null;
+    if (prompt.visibility === 'public') return prompt;
+    const user = await getAuthorizedUser(req);
+    if (user && (user.id === prompt.owner_user_id || user.role === 'admin')) return prompt;
+    return null;
+  };
+
+  const PROMPT_NOT_FOUND = { error: 'ไม่พบคำสั่งนี้ในสารบบ' };
 
   // === API ENDPOINTS ===
 
@@ -218,68 +250,10 @@ app.use(cookieParser());
     res.json(user);
   });
 
-  // 2. Demo Single Sign-On
-  app.post('/api/auth/demo', async (req, res) => {
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ error: 'Email required for demo authentication' });
-    }
-
-    try {
-      let [user] = await sql`SELECT * FROM users WHERE email = ${email} LIMIT 1`;
-      
-      if (!user) {
-        const employeeId = 'PL-' + Math.floor(Math.random() * 90000 + 10000);
-        const resolvedRole = (email.toLowerCase().startsWith('nawapat@gmail')) ? 'admin' : 'user';
-        let name = 'ผู้ใช้ระบบ';
-        let position = 'พนักงานทั่วไป';
-        if (email === 'nawapat@gmail.com') {
-          name = 'ณวพัทธ์ สุขสำราญ';
-          position = 'Senior IT Specialist';
-        } else if (email === 'somchai.p@promptlib.com') {
-          name = 'สมชาย ปลอดภัย';
-          position = 'Electrical Engineer';
-        } else if (email === 'wilawan.s@promptlib.com') {
-          name = 'วิลาวัลย์ สิริโภค';
-          position = 'Procurement Manager';
-        }
-        
-        const [provisioned] = await sql`
-          INSERT INTO users (employee_id, email, display_name, role, status, position, updated_at, created_at)
-          VALUES (${employeeId}, ${email}, ${name}, ${resolvedRole}, 'active', ${position}, now(), now())
-          RETURNING *
-        `;
-        user = provisioned;
-      } else {
-        // Enforce admin role for nawapat@gmail if user exists
-        if (email.toLowerCase().startsWith('nawapat@gmail') && user.role !== 'admin') {
-          await sql`UPDATE users SET role = 'admin' WHERE id = ${user.id}`;
-          user.role = 'admin';
-        }
-      }
-
-      // Configure Secure cookies in embedded iframe
-      res.cookie('session_email', email, {
-        secure: true,
-        sameSite: 'none',
-        httpOnly: true,
-        maxAge: 1000 * 60 * 60 * 24 * 7 // 7 days
-      });
-
-      res.json(user);
-    } catch (err) {
-      console.error(err);
-      res.status(500).json({ error: 'Internal Server Error' });
-    }
-  });
-
-  // 3. Clear session
+  // 2. Clear session
   app.post('/api/auth/signout', (req, res) => {
-    res.clearCookie('session_email', {
-      secure: true,
-      sameSite: 'none',
-      httpOnly: true
-    });
+    res.clearCookie(SESSION_COOKIE, sessionCookieOptions);
+    res.clearCookie('session_email', sessionCookieOptions); // unsigned cookie from older versions
     res.json({ success: true });
   });
 
@@ -352,6 +326,9 @@ app.use(cookieParser());
       }
 
       const profile = await userinfoRes.json();
+      if (!profile.email || String(profile.email_verified) !== 'true') {
+        throw new Error('Google account has no verified email');
+      }
       const email = profile.email;
       const displayName = profile.name || email.split('@')[0];
       const pictureUrl = profile.picture || null;
@@ -359,7 +336,7 @@ app.use(cookieParser());
       // 3. Match or Create corporate profile record
       let [dbUser] = await sql`SELECT * FROM users WHERE email = ${email} LIMIT 1`;
       
-      const resolvedRole = (email.toLowerCase().startsWith('nawapat@gmail')) ? 'admin' : 'user';
+      const resolvedRole = isAdminEmail(email, adminEmails) ? 'admin' : 'user';
 
       if (!dbUser) {
         // Automatically provision corporate user for authenticated SSO emails
@@ -386,11 +363,10 @@ app.use(cookieParser());
       }
 
       // 4. Issue cookies
-      res.cookie('session_email', email, {
-        secure: true,
-        sameSite: 'none',
-        httpOnly: true,
-        maxAge: 1000 * 60 * 60 * 24 * 7 // 7 days
+      res.clearCookie('session_email', sessionCookieOptions); // unsigned cookie from older versions
+      res.cookie(SESSION_COOKIE, createSessionToken(dbUser.id, getSessionSecret()), {
+        ...sessionCookieOptions,
+        maxAge: SESSION_MAX_AGE_MS
       });
 
       // 5. Send popup message callback HTML as expected by the oauth skill
@@ -557,7 +533,6 @@ app.use(cookieParser());
           SELECT 
             p.*, 
             u.display_name as owner_name, 
-            u.email as owner_email,
             c.name as category_name,
             t.name as tool_name,
             EXISTS(
@@ -572,7 +547,7 @@ app.use(cookieParser());
           AND (
             (${scopeVal} = 'public' AND p.visibility = 'public')
             OR (${scopeVal} = 'private' AND p.visibility = 'private' AND p.owner_user_id = ${user ? user.id : -1})
-            OR (${scopeVal} = 'favorites' AND EXISTS(SELECT 1 FROM user_favorites f WHERE f.prompt_id = p.id AND f.user_id = ${user ? user.id : -1}))
+            OR (${scopeVal} = 'favorites' AND (p.visibility = 'public' OR p.owner_user_id = ${user ? user.id : -1}) AND EXISTS(SELECT 1 FROM user_favorites f WHERE f.prompt_id = p.id AND f.user_id = ${user ? user.id : -1}))
             OR ((${scopeVal} = 'all' OR ${scopeVal} = '') AND (
               p.visibility = 'public' 
               OR (${user ? true : false} AND p.owner_user_id = ${user ? user.id : -1})
@@ -588,7 +563,6 @@ app.use(cookieParser());
           SELECT 
             p.*, 
             u.display_name as owner_name, 
-            u.email as owner_email,
             c.name as category_name,
             t.name as tool_name,
             EXISTS(
@@ -603,7 +577,7 @@ app.use(cookieParser());
           AND (
             (${scopeVal} = 'public' AND p.visibility = 'public')
             OR (${scopeVal} = 'private' AND p.visibility = 'private' AND p.owner_user_id = ${user ? user.id : -1})
-            OR (${scopeVal} = 'favorites' AND EXISTS(SELECT 1 FROM user_favorites f WHERE f.prompt_id = p.id AND f.user_id = ${user ? user.id : -1}))
+            OR (${scopeVal} = 'favorites' AND (p.visibility = 'public' OR p.owner_user_id = ${user ? user.id : -1}) AND EXISTS(SELECT 1 FROM user_favorites f WHERE f.prompt_id = p.id AND f.user_id = ${user ? user.id : -1}))
             OR ((${scopeVal} = 'all' OR ${scopeVal} = '') AND (
               p.visibility = 'public' 
               OR (${user ? true : false} AND p.owner_user_id = ${user ? user.id : -1})
@@ -644,8 +618,9 @@ app.use(cookieParser());
   app.get('/api/prompts/:id/blocks', async (req, res) => {
     const { id } = req.params;
     try {
-      const [prompt] = await sql`SELECT current_version_id FROM prompts WHERE id = ${id} LIMIT 1`;
-      if (!prompt || !prompt.current_version_id) {
+      const prompt = await getReadablePrompt(req, id);
+      if (!prompt) return res.status(404).json(PROMPT_NOT_FOUND);
+      if (!prompt.current_version_id) {
         return res.json([]);
       }
 
@@ -665,8 +640,9 @@ app.use(cookieParser());
   app.get('/api/prompts/:id/variables', async (req, res) => {
     const { id } = req.params;
     try {
-      const [prompt] = await sql`SELECT current_version_id FROM prompts WHERE id = ${id} LIMIT 1`;
-      if (!prompt || !prompt.current_version_id) {
+      const prompt = await getReadablePrompt(req, id);
+      if (!prompt) return res.status(404).json(PROMPT_NOT_FOUND);
+      if (!prompt.current_version_id) {
         return res.json([]);
       }
 
@@ -686,8 +662,9 @@ app.use(cookieParser());
   app.get('/api/prompts/:id/raw', async (req, res) => {
     const { id } = req.params;
     try {
-      const [prompt] = await sql`SELECT current_version_id FROM prompts WHERE id = ${id} LIMIT 1`;
-      if (!prompt || !prompt.current_version_id) {
+      const prompt = await getReadablePrompt(req, id);
+      if (!prompt) return res.status(404).json(PROMPT_NOT_FOUND);
+      if (!prompt.current_version_id) {
         return res.json({ rawContent: '' });
       }
 
@@ -710,8 +687,9 @@ app.use(cookieParser());
     const { id } = req.params;
     const user = await getAuthorizedUser(req);
     try {
+      const prompt = await getReadablePrompt(req, id);
+      if (!prompt) return res.status(404).json(PROMPT_NOT_FOUND);
       await sql`UPDATE prompts SET copy_count = COALESCE(copy_count, 0) + 1 WHERE id = ${id}`;
-      const [prompt] = await sql`SELECT current_version_id FROM prompts WHERE id = ${id}`;
       
       await sql`
         INSERT INTO prompt_usage_events (prompt_id, prompt_version_id, user_id, event_type, created_at)
@@ -729,8 +707,9 @@ app.use(cookieParser());
     const { id } = req.params;
     const user = await getAuthorizedUser(req);
     try {
+      const prompt = await getReadablePrompt(req, id);
+      if (!prompt) return res.status(404).json(PROMPT_NOT_FOUND);
       await sql`UPDATE prompts SET usage_count = COALESCE(usage_count, 0) + 1 WHERE id = ${id}`;
-      const [prompt] = await sql`SELECT current_version_id FROM prompts WHERE id = ${id}`;
 
       await sql`
         INSERT INTO prompt_usage_events (prompt_id, prompt_version_id, user_id, event_type, created_at)
@@ -762,6 +741,7 @@ app.use(cookieParser());
         await sql`UPDATE prompts SET favorite_count = GREATEST(0, COALESCE(favorite_count, 1) - 1) WHERE id = ${id}`;
         res.json({ favorited: false });
       } else {
+        if (!(await getReadablePrompt(req, id))) return res.status(404).json(PROMPT_NOT_FOUND);
         await sql`INSERT INTO user_favorites (user_id, prompt_id, created_at) VALUES (${user.id}, ${id}, now())`;
         await sql`UPDATE prompts SET favorite_count = COALESCE(favorite_count, 0) + 1 WHERE id = ${id}`;
         res.json({ favorited: true });
