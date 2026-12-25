@@ -32,7 +32,7 @@ export class MemoryStore implements Store {
     const state: MemoryState = { nextId: 1_000_000, rows: [], favorites: [], reviews: [], comments: [], collections: [], events: [] };
     const store = new MemoryStore(state, onChange);
     for (const s of seeds) {
-      store.insert(s.id, { id: 0, name: s.ownerName ?? 'Prompt Marketplace' }, s, s.createdAt);
+      store.insert(s.id, { id: 0, name: s.ownerName ?? 'Prompt Hub' }, s, s.createdAt);
       const { item } = store.row(s.id)!;
       item.uses = s.uses ?? 0;
       item.favorites = s.favorites ?? 0;

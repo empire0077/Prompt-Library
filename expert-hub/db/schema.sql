@@ -1,4 +1,4 @@
--- Prompt Marketplace. Everything lives in its own schema, so the tables of the
+-- Prompt Hub. Everything lives in its own schema, so the tables of the
 -- original Prompt Library (schema "public") are not touched.
 -- To remove it completely: drop schema expert_hub cascade;
 

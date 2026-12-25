@@ -20,9 +20,9 @@ const itemIn = (hash: string) => (/^item-\d+$/.test(hash) ? Number(hash.slice(5)
 
 export function Logo() {
   return (
-    <a className="logo" href="#home" aria-label="Prompt Marketplace หน้าแรก">
+    <a className="logo" href="#home" aria-label="Prompt Hub หน้าแรก">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style={{ fill: 'var(--brand)' }} /><path d="M9 7h14v18l-7-5-7 5z" fill="#fff" /><rect x="12" y="11" width="8" height="3" style={{ fill: 'var(--brand)' }} /></svg>
-      <span>Prompt Marketplace</span>
+      <span>Prompt Hub</span>
     </a>
   );
 }
@@ -89,7 +89,7 @@ export default function App() {
   const byId = useMemo(() => new Map(catalog?.items.map(i => [i.id, i])), [catalog]);
 
   if (!catalog) {
-    return <div className="boot">{failed ? <><p role="alert">{failed}</p><button className="btn" onClick={reload}>ลองใหม่</button></> : <p role="status">กำลังเปิด Prompt Marketplace</p>}</div>;
+    return <div className="boot">{failed ? <><p role="alert">{failed}</p><button className="btn" onClick={reload}>ลองใหม่</button></> : <p role="status">กำลังเปิด Prompt Hub</p>}</div>;
   }
 
   const hub: Hub = {
@@ -153,7 +153,7 @@ export default function App() {
           : page === 'create' || editId ? <Editor key={page} id={editId} />
           : <Home setQuery={setQuery} />}
       </main>
-      <footer>Prompt Marketplace พัฒนาต่อจาก Your Prompt Library{client.demo && ' (ตัวทดลอง ข้อมูลที่เพิ่มอยู่ในเบราว์เซอร์นี้เท่านั้น)'}</footer>
+      <footer>Prompt Hub พัฒนาต่อจาก Your Prompt Library{client.demo && ' (ตัวทดลอง ข้อมูลที่เพิ่มอยู่ในเบราว์เซอร์นี้เท่านั้น)'}</footer>
 
       {itemId && <Detail id={itemId} onClose={() => { location.hash = page; }} />}
       {why && (

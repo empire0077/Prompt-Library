@@ -1,4 +1,4 @@
-# Prompt Marketplace
+# Prompt Hub
 
 เวอร์ชันใหม่ของ Your Prompt Library ในรูปแบบ Enterprise AI Expert Marketplace แชร์และค้นหาได้ 5 แบบ: prompt, skill, agent, workflow และทีม AI
 
