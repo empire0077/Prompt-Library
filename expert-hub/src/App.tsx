@@ -1,4 +1,4 @@
-import { Plus, Search, X } from 'lucide-react';
+import { Moon, Plus, Search, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { categoryOf } from '../shared/categories';
 import type { Catalog, Item, ItemType } from '../shared/types';
@@ -9,6 +9,7 @@ import Editor from './Editor';
 import Home from './Home';
 import { HubContext, type Hub } from './hub';
 import { Insights, Mine } from './Mine';
+import { useTheme } from './theme';
 import Workforce from './Workforce';
 
 const SKILLS: ItemType[] = ['skill'];
@@ -37,6 +38,7 @@ export default function App() {
   const [recentIds, setRecentIds] = useState<number[]>(() => remember('recent', []));
   const searchBox = useRef<HTMLInputElement>(null);
   const client = getClient();
+  const { theme, toggle } = useTheme();
 
   const reload = useCallback(async () => {
     try { setCatalog(await call<Catalog>('GET', 'catalog')); setFailed(''); } catch (e) { setFailed((e as Error).message); }
@@ -65,6 +67,14 @@ export default function App() {
     const t = setTimeout(() => setToast(''), 4000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // On the home page the header's search box appears once the large one has scrolled away.
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setPast(scrollY > 340);
+    addEventListener('scroll', onScroll, { passive: true });
+    return () => removeEventListener('scroll', onScroll);
+  }, []);
 
   const searching = query.trim() !== '';
   const setQuery = (q: string) => { if (!searching && q.trim()) scrollTo(0, 0); setQueryNow(q); };
@@ -113,13 +123,14 @@ export default function App() {
       <header className="top">
         <Logo />
         <nav aria-label="เมนูหลัก">{nav.map(([k, name]) => <a key={k} href={`#${k}`} aria-current={page === k && !searching ? 'page' : undefined} onClick={clearSearch}>{name}</a>)}</nav>
-        {(searching || page !== 'home') && (
-          <label className="search"><Search size={18} aria-hidden="true" />
+        {(searching || past || page !== 'home') && (
+          <label className={`search ${!searching && page === 'home' ? 'late' : ''}`}><Search size={18} aria-hidden="true" />
             <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหา AI Expert" placeholder="พิมพ์งานที่ต้องทำ" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" />
             {query && <button onClick={clearSearch} aria-label="ล้างคำค้น"><X size={16} /></button>}
           </label>
         )}
         <span className="spacer" />
+        <button className="icon" onClick={toggle} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         <a className="btn small" href="#create" aria-label="สร้าง" onClick={clearSearch}><Plus size={18} />สร้าง</a>
         {catalog.me
           ? <button className="btn small" title={catalog.me.name} onClick={async () => { await client.signOut(); await reload(); say('ออกจากระบบแล้ว'); }}>ออกจากระบบ</button>

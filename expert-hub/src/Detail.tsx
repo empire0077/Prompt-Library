@@ -61,6 +61,8 @@ export default function Detail({ id, onClose }: { id: number; onClose(): void })
   );
 }
 
+const TABS = ['reviews', 'quality', 'versions'] as const;
+
 function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: ReturnType<typeof useHub>; reload(): Promise<void>; onClose(): void }) {
   const { item, content, sample } = detail;
   const { me } = hub.catalog;
@@ -68,7 +70,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
   const Icon = TYPE_ICONS[item.type];
   const faved = hub.catalog.favorites.includes(item.id);
   const related = useMemo(() => similar(hub.catalog.items, item), [hub.catalog.items, item]);
-  const [tab, setTab] = useState<'reviews' | 'quality' | 'versions'>('reviews');
+  const [tab, setTab] = useState<(typeof TABS)[number]>('reviews');
   const [saving, setSaving] = useState(false);
   const [sure, setSure] = useState(false);
 
@@ -87,7 +89,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
           <p className="facts">
             {item.verified && <span><BadgeCheck size={17} aria-hidden="true" />ผ่านการตรวจสอบ</span>}
             {item.ratingCount > 0 && <span><Star size={16} fill="currentColor" aria-hidden="true" />{item.ratingAvg.toFixed(1)} ({item.ratingCount})</span>}
-            <span>ใช้แล้ว {item.uses.toLocaleString()} ครั้ง</span>
+            {item.uses > 0 && <span>ใช้แล้ว {item.uses.toLocaleString()} ครั้ง</span>}
             <span>โดย {item.ownerName}</span>
           </p>
         </div>
@@ -96,10 +98,10 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
       <div className="body">
         <p className="summary">{item.summary}</p>
         <div className="actions">
-          <button className={`btn ${faved ? 'on' : ''}`} aria-pressed={faved} onClick={() => hub.toggleFavorite(item)}><Heart size={18} fill={faved ? 'currentColor' : 'none'} />{faved ? 'อยู่ในรายการโปรด' : 'เพิ่มรายการโปรด'}</button>
-          <button className="btn" aria-expanded={saving} onClick={() => (me ? setSaving(!saving) : hub.askSignIn('เข้าสู่ระบบเพื่อจัดเก็บเป็นคอลเลกชันหรือทีมของคุณ'))}><FolderPlus size={18} />จัดเก็บ</button>
+          <button className={`btn ${faved ? 'on' : ''}`} aria-pressed={faved} onClick={() => hub.toggleFavorite(item)}><Heart size={18} fill={faved ? 'currentColor' : 'none'} />รายการโปรด</button>
+          <button className="btn" aria-expanded={saving} onClick={() => (me ? setSaving(!saving) : hub.askSignIn('เข้าสู่ระบบเพื่อจัดเก็บเป็นคอลเลกชันหรือทีมของคุณ'))}><FolderPlus size={18} />เก็บเข้าคอลเลกชัน</button>
           <button className="btn" onClick={share}><Link2 size={18} />แชร์ลิงก์</button>
-          {mayEdit && <a className="btn" href={`#edit-${item.id}`}><Pencil size={18} />แก้ไข</a>}
+          {mayEdit && <a className="btn owner" href={`#edit-${item.id}`}><Pencil size={18} />แก้ไข</a>}
           {me?.role === 'admin' && <button className="btn" onClick={() => act(() => call('POST', `items/${item.id}/verify`, { on: !item.verified }))}><BadgeCheck size={18} />{item.verified ? 'ถอนการรับรอง' : 'รับรองคุณภาพ'}</button>}
           {mayEdit && (sure
             ? <button className="btn danger" onClick={async () => { if (await hub.act(() => call('DELETE', `items/${item.id}`), 'ลบแล้ว')) onClose(); }}>ยืนยันการลบ</button>
@@ -109,11 +111,17 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
 
         <Use item={item} content={content} sample={sample} />
 
-        <div className="tabs" role="tablist">
+        <div className="tabs" role="tablist" aria-label="ข้อมูลเพิ่มเติม" onKeyDown={e => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+          if (!step) return;
+          const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length];
+          setTab(next);
+          document.getElementById(`tab-${next}`)?.focus();
+        }}>
           {([['reviews', `รีวิวและความคิดเห็น (${detail.reviews.length + detail.comments.length})`], ['quality', `คุณภาพโครงสร้าง ${item.quality}/100`], ['versions', `เวอร์ชัน (${detail.versions.length})`]] as const).map(([k, name]) =>
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{name}</button>)}
+            <button key={k} id={`tab-${k}`} role="tab" aria-selected={tab === k} aria-controls="tab-panel" tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{name}</button>)}
         </div>
-        <div role="tabpanel">
+        <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
           {tab === 'reviews' && <Reviews detail={detail} act={act} />}
           {tab === 'quality' && <Quality type={item.type} content={content} sample={sample} />}
           {tab === 'versions' && <Versions detail={detail} mayEdit={mayEdit} act={act} />}
@@ -164,7 +172,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
             <li key={i} className={s.by}>
               <b>{s.title}</b>{s.by === 'human' && <em>คนตรวจ</em>}
               {s.prompt && <p><Marked text={compile('prompt', '', { blocks: [{ name: '', text: s.prompt }], variables: [], steps: [], roles: [] }, values)} blanks={blanks} /></p>}
-              <p className="out">ได้: {s.output}</p>
+              <p className="out">ผลลัพธ์: {s.output}</p>
               {s.by === 'ai' && part(`s${i}`, s.title, s.prompt)}
             </li>
           ))}</ol>
@@ -186,10 +194,12 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
           </div>
         )}
         <div className="result">
-          <div className="switch" role="group" aria-label="สิ่งที่แสดง">
-            <button aria-pressed={view === 'text'} onClick={() => setView('text')}>{isSkill ? 'ไฟล์ SKILL.md' : 'คำสั่งที่จะได้'}</button>
-            <button aria-pressed={view === 'sample'} onClick={() => setView('sample')}>ตัวอย่างผลลัพธ์</button>
-          </div>
+          {sample ? (
+            <div className="switch" role="group" aria-label="สิ่งที่แสดง">
+              <button aria-pressed={view === 'text'} onClick={() => setView('text')}>{isSkill ? 'ไฟล์ SKILL.md' : 'คำสั่งที่จะคัดลอก'}</button>
+              <button aria-pressed={view === 'sample'} onClick={() => setView('sample')}>ตัวอย่างผลลัพธ์</button>
+            </div>
+          ) : <h2>{isSkill ? 'ไฟล์ SKILL.md' : 'คำสั่งที่จะคัดลอก'}</h2>}
           <div className="go">
             <button className="btn main" onClick={() => copy('all', text)}>
               {copied === 'all' ? <Check size={20} /> : <Copy size={20} />}{copied === 'all' ? 'คัดลอกแล้ว' : isSkill ? 'คัดลอก skill' : item.type === 'prompt' ? 'คัดลอก prompt' : 'คัดลอกทั้งชุด'}
@@ -199,7 +209,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
             )}
           </div>
           {view === 'text' ? <pre tabIndex={0}><Marked text={text} blanks={blanks} /></pre>
-            : <pre tabIndex={0} className="sample">{sample || 'รายการนี้ยังไม่มีตัวอย่างผลลัพธ์ เจ้าของเพิ่มได้ในหน้าแก้ไข'}</pre>}
+            : <pre tabIndex={0} className="sample">{sample}</pre>}
           {blanks.length > 0 && <p className="note">เหลือช่องสีเหลือง {blanks.length} ช่อง เติมที่นี่หรือไปเติมใน AI ก็ได้</p>}
           {isSkill
             ? <p className="note">วิธีติดตั้ง: บันทึกเป็นไฟล์ SKILL.md ในโฟลเดอร์{skillName && ` ${skillName}`} แล้วเพิ่มในหน้า Skills ของเครื่องมือ AI ที่รองรับ หรือวางเนื้อหาในแชตเพื่อใช้ครั้งเดียว</p>

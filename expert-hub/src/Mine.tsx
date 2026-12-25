@@ -29,7 +29,7 @@ export function Mine() {
           <Rail key={c.id} title={`${c.name} (${items.length})`} hint={sure === c.id
             ? <button className="link danger" onClick={() => act(() => call('DELETE', `collections/${c.id}`), 'ลบคอลเลกชันแล้ว')}>ยืนยันการลบ</button>
             : <button className="icon" aria-label={`ลบ ${c.name}`} onClick={() => setSure(c.id)}><Trash2 size={17} /></button>}>
-            {items.length ? items.map(i => <Card key={i.id} item={i} />) : <p className="note">ยังว่างอยู่ เปิดรายการที่ต้องการแล้วกด "จัดเก็บ"</p>}
+            {items.length ? items.map(i => <Card key={i.id} item={i} />) : <p className="note">ยังว่างอยู่ เปิดรายการที่ต้องการแล้วกด "เก็บเข้าคอลเลกชัน"</p>}
           </Rail>
         );
       })}
@@ -62,10 +62,12 @@ export function Insights() {
       <h1>สถิติการใช้งาน</h1>
       <section>
         <h2>ทุกคนใช้รวม {total.toLocaleString()} ครั้งใน 30 วัน</h2>
+        {total > 0 ? <>
         <div className="bars" role="img" aria-label={`จำนวนครั้งที่ใช้ต่อวัน สูงสุด ${peak} ครั้ง`}>
           {data.days.map(d => <span key={d.day} title={`${day(d.day)}: ${d.uses} ครั้ง`}>{d.uses > 0 && <i style={{ height: `${(d.uses / peak) * 100}%` }} />}</span>)}
         </div>
         <p className="axis"><span>{day(data.days[0].day)}</span><span>สูงสุดวันละ {peak} ครั้ง</span><span>{day(data.days[29].day)}</span></p>
+        </> : <p className="note">ยังไม่มีการใช้งานในช่วงนี้ กราฟจะขึ้นเมื่อมีคนกดคัดลอก</p>}
       </section>
       <section>
         <h2>ใช้มากที่สุดตลอดมา</h2>

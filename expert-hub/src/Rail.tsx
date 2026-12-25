@@ -11,7 +11,7 @@ export function Card({ item, note }: { item: Item; note?: string }) {
   const faved = catalog.favorites.includes(item.id);
   return (
     <article className="card">
-      <a href={`#item-${item.id}`} aria-label={`${item.title} (${TYPE_NAMES[item.type]})`} title={item.title}><Cover item={item} /></a>
+      <a href={`#item-${item.id}`} title={item.title}><Cover item={item} /></a>
       <button className={`fav ${faved ? 'on' : ''}`} aria-pressed={faved} aria-label={`รายการโปรด: ${item.title}`} onClick={() => toggleFavorite(item)}>
         <Heart size={18} fill={faved ? 'currentColor' : 'none'} />
       </button>
@@ -25,7 +25,7 @@ export function Card({ item, note }: { item: Item; note?: string }) {
   );
 }
 
-export function Rail({ title, hint, children, className = '' }: { title: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+export function Rail({ title, hint, children, className = '', id }: { title: string; hint?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   const track = useRef<HTMLDivElement>(null);
   const [ends, setEnds] = useState({ left: false, right: false });
   const measure = () => {
@@ -40,8 +40,8 @@ export function Rail({ title, hint, children, className = '' }: { title: string;
   }, [children]);
   const move = (by: number) => track.current?.scrollBy({ left: by * track.current.clientWidth * 0.85, behavior: 'smooth' });
   return (
-    <section className={`rail ${className}`}>
-      <header><h2>{title}</h2>{hint}</header>
+    <section className={`rail ${className}`} id={id}>
+      <header><h2 tabIndex={id ? -1 : undefined}>{title}</h2>{hint}</header>
       <div className="rail-box">
         {ends.left && <button className="arrow left" onClick={() => move(-1)} aria-label={`${title}: ก่อนหน้า`}><ChevronLeft /></button>}
         <div className="track" ref={track} onScroll={measure}>{children}</div>

@@ -1,7 +1,8 @@
 import { Search } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, JOBS } from '../shared/categories';
-import { popularity, recommend } from '../shared/search';
+import { popularity, recommend, TYPE_NAMES } from '../shared/search';
+import type { Item } from '../shared/types';
 import { Cover } from './Cover';
 import { useHub } from './hub';
 import { Card, Rail } from './Rail';
@@ -24,6 +25,9 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
       .map(slug => ({ slug, name: CATEGORIES.find(c => c.slug === slug)!.name, items: ranked.filter(i => i.category === slug) }))
       .filter(r => r.items.length);
   }, [ranked, jobInfo]);
+  // Categories with one or two items share a line, so they do not leave empty rows.
+  const long = rows.filter(r => r.items.length > 2);
+  const short = rows.filter(r => r.items.length <= 2);
   const wall = useMemo(() => {
     // One cover per category in turn, so the wall shows the whole range.
     const groups = rows.map(r => r.items);
@@ -49,27 +53,78 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
         </div>
       </section>
 
-      <div className="jobs">
-        <span id="jobs-label">งานของคุณ</span>
-        <div className="chips" role="group" aria-labelledby="jobs-label">
-          {JOBS.map(j => (
-            <button key={j.id} className={`chip ${job === j.id ? 'on' : ''}`} aria-pressed={job === j.id} onClick={() => setJob(job === j.id ? null : j.id)}>{j.name}</button>
-          ))}
-        </div>
-      </div>
+      <CategoryBar stops={[
+        ...[...long, ...short].map(r => ({ id: `row-${r.slug}`, name: r.name })),
+        ...(recent.length ? [{ id: 'row-recent', name: 'ใช้ล่าสุด' }] : []),
+        ...(top.length ? [{ id: 'row-top', name: '10 อันดับ' }] : []),
+        ...(skills.length ? [{ id: 'row-skills', name: 'Skills' }] : []),
+        ...(workers.length ? [{ id: 'row-workforce', name: 'AI Workforce' }] : []),
+      ]} />
 
-      {recent.length > 0 && <Rail title="ใช้ล่าสุด">{recent.map(i => <Card key={i.id} item={i} />)}</Rail>}
-      {picks.length > 0 && (
-        <Rail title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'แนะนำสำหรับคุณ'}>{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>
-      )}
+      <label className="job-pick">จัดเรียงให้ตรงกับงานของ
+        <select id="job" value={job ?? ''} onChange={e => setJob(e.target.value || null)}>
+          <option value="">ทุกตำแหน่ง</option>
+          {JOBS.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
+        </select>
+      </label>
+
+      {jobInfo && picks.length > 0 && <Rail title={`แนะนำสำหรับ${jobInfo.name}`}>{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>}
+      {long.map(r => <CategoryRow key={r.slug} {...r} />)}
+      {short.length > 0 && <div className="pairs">{short.map(r => <CategoryRow key={r.slug} {...r} />)}</div>}
+
+      {recent.length > 0 && <Rail id="row-recent" title="ใช้ล่าสุด">{recent.map(i => <Card key={i.id} item={i} />)}</Rail>}
+      {!jobInfo && picks.length > 0 && <Rail title="แนะนำสำหรับคุณ">{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>}
       {top.length > 0 && (
-        <Rail title="10 อันดับที่ใช้มากที่สุด" className="top10">
+        <Rail id="row-top" title="10 อันดับที่ใช้มากที่สุด" className="top10">
           {top.map((i, n) => <div className="ranked" key={i.id}><span className="rank" aria-hidden="true">{n + 1}</span><Card item={i} /></div>)}
         </Rail>
       )}
-      {skills.length > 0 && <Rail title="Skills ติดตั้งให้ AI ทำเป็น" hint={<a href="#skills">ดูทั้งหมด</a>}>{skills.map(i => <Card key={i.id} item={i} />)}</Rail>}
-      {workers.length > 0 && <Rail title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด</a>}>{workers.map(i => <Card key={i.id} item={i} />)}</Rail>}
-      {rows.map(r => <Rail key={r.slug} title={r.name} hint={<a href={`#cat-${r.slug}`}>ดูทั้งหมด</a>}>{r.items.slice(0, 16).map(i => <Card key={i.id} item={i} />)}</Rail>)}
+      {skills.length > 0 && <Rail id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>}>{skills.map(i => <Card key={i.id} item={i} />)}</Rail>}
+      {workers.length > 0 && <Rail id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>}>{workers.map(i => <Card key={i.id} item={i} />)}</Rail>}
     </>
+  );
+}
+
+function CategoryRow({ slug, name, items }: { slug: string; name: string; items: Item[] }) {
+  return (
+    <Rail id={`row-${slug}`} title={name} hint={<a href={`#cat-${slug}`}>ดูทั้งหมด {items.length}<span className="sr"> รายการใน{name}</span></a>}>
+      {items.slice(0, 16).map(i => <Card key={i.id} item={i} note={TYPE_NAMES[i.type]} />)}
+    </Rail>
+  );
+}
+
+/** Jumps to a row, and shows which row is on screen. */
+function CategoryBar({ stops }: { stops: { id: string; name: string }[] }) {
+  const [here, setHere] = useState('');
+  const bar = useRef<HTMLElement>(null);
+  const ids = stops.map(s => s.id).join();
+  useEffect(() => {
+    const seen = () => {
+      const line = bar.current!.getBoundingClientRect().bottom + 60;
+      let now = '', best = -Infinity;
+      for (const id of ids.split(',')) {
+        const at = document.getElementById(id)?.getBoundingClientRect().top ?? Infinity;
+        if (at <= line && at > best) { now = id; best = at; }
+      }
+      setHere(now);
+    };
+    seen();
+    addEventListener('scroll', seen, { passive: true });
+    return () => removeEventListener('scroll', seen);
+  }, [ids]);
+  useEffect(() => {
+    // Keeps the current name in view inside the bar, without moving the page.
+    const list = bar.current?.firstElementChild, now = list?.querySelector<HTMLElement>('[aria-current]');
+    if (list && now) list.scrollTo({ left: now.offsetLeft - list.clientWidth / 2 + now.offsetWidth / 2, behavior: 'smooth' });
+  }, [here]);
+  const go = (id: string) => {
+    const row = document.getElementById(id);
+    row?.scrollIntoView();
+    row?.querySelector('h2')?.focus({ preventScroll: true });
+  };
+  return (
+    <nav className="catbar" ref={bar} aria-label="ไปที่หมวด">
+      <ul>{stops.map(s => <li key={s.id}><button aria-current={here === s.id ? 'true' : undefined} onClick={() => go(s.id)}>{s.name}</button></li>)}</ul>
+    </nav>
   );
 }
