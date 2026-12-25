@@ -11,7 +11,6 @@ import { HubContext, type Hub } from './hub';
 import { CATEGORY_ICONS } from './List';
 import { Insights, Mine } from './Mine';
 import { useTheme } from './theme';
-import { TONES, useTone } from './tone';
 import Workforce from './Workforce';
 
 const SKILLS: ItemType[] = ['skill'];
@@ -41,7 +40,6 @@ export default function App() {
   const searchBox = useRef<HTMLInputElement>(null);
   const client = getClient();
   const { theme, toggle } = useTheme();
-  const { tone, setTone } = useTone(client.demo);
 
   const reload = useCallback(async () => {
     try { setCatalog(await call<Catalog>('GET', 'catalog')); setFailed(''); } catch (e) { setFailed((e as Error).message); }
@@ -158,11 +156,6 @@ export default function App() {
         <SignIn why={why} onClose={() => setWhy('')} onSignIn={() => { setWhy(''); client.signIn(); }} demo={client.demo} />
       )}
       <Toast text={toast} />
-      {client.demo && (
-        <aside className="looks" aria-label="เทียบโทนสี">
-          {TONES.map(([id, name]) => <button key={id} aria-pressed={tone === id} onClick={() => setTone(id)}>{name}</button>)}
-        </aside>
-      )}
     </HubContext.Provider>
   );
 }

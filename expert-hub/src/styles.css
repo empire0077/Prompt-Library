@@ -3,9 +3,9 @@
 @import '@fontsource/noto-sans-thai/latin-400.css';
 @import '@fontsource/noto-sans-thai/latin-600.css';
 
-/* Colours of each theme. Where the modes differ: light first, dark second.
+/* Colours. Where the modes differ: light first, dark second.
    --side-… is the menu; --i-… are the illustrations; --cover-… pull category colours towards one tone. */
-:root, [data-tone=navy] {
+:root {
   --brand: #c9a35a;
   --bg: light-dark(#f6f7f9, #0c1420);
   --panel: light-dark(#ffffff, #152032);
@@ -38,74 +38,6 @@
   --i-warm: #dfb767;
   --i-pale: #f3f1ea;
   --i-mid: #86a9cb;
-}
-[data-tone=emerald] {
-  --brand: #d79a5f;
-  --bg: light-dark(#f5f8f6, #0b1713);
-  --panel: light-dark(#ffffff, #13241e);
-  --well: light-dark(#ecf2ee, #0b1713);
-  --field: light-dark(#ffffff, #0f1d18);
-  --pop: light-dark(#ffffff, #1b3028);
-  --pop-button: light-dark(#e0e9e4, #0b1713);
-  --raised: light-dark(#e0e9e4, #223a31);
-  --raised-hover: light-dark(#cedbd4, #2f4d42);
-  --line: light-dark(#d5dfd9, #294238);
-  --edge: light-dark(#6a7c73, #738c80);
-  --ink: light-dark(#0f211a, #eff5f1);
-  --soft: light-dark(#475a51, #b0c3b9);
-  --hint: light-dark(#5b6d64, #94aa9f);
-  --strong: light-dark(#0f5742, #86d3ae);
-  --strong-hover: light-dark(#093d2e, #a9e3c7);
-  --on-strong: light-dark(#ffffff, #05221a);
-  --focus: light-dark(#0f5742, #c5efd9);
-  --bar: light-dark(#1f7a5a, #86d3ae);
-  --night: #0b1713;
-  --cover-keep: 58%;
-  --cover-tone: #0f3a2d;
-  --side: #0d2c23;
-  --side-ink: #eff5f1;
-  --side-soft: #b0c8bc;
-  --side-on: rgba(134, 211, 174, .15);
-  --side-accent: #a5e2c4;
-  --i-deep: #0f3a2d;
-  --i-main: #1f7a5a;
-  --i-warm: #e8a56d;
-  --i-pale: #f0f6ef;
-  --i-mid: #90ccae;
-}
-[data-tone=graphite] {
-  --brand: #f0b94a;
-  --bg: light-dark(#ffffff, #0f0f10);
-  --panel: light-dark(#f5f5f7, #1c1c1e);
-  --well: light-dark(#ededf0, #0f0f10);
-  --field: light-dark(#ffffff, #161618);
-  --pop: light-dark(#ffffff, #28282b);
-  --pop-button: light-dark(#e5e5e9, #0f0f10);
-  --raised: light-dark(#e5e5e9, #2f2f33);
-  --raised-hover: light-dark(#d5d5da, #414146);
-  --line: light-dark(#dcdce0, #36363a);
-  --edge: light-dark(#74747b, #808087);
-  --ink: light-dark(#161618, #f5f5f7);
-  --soft: light-dark(#535359, #bbbbc2);
-  --hint: light-dark(#66666c, #9f9fa7);
-  --strong: light-dark(#1c1c1f, #f2f2f4);
-  --strong-hover: light-dark(#3a3a3f, #ffffff);
-  --on-strong: light-dark(#ffffff, #161618);
-  --focus: light-dark(#161618, #ffffff);
-  --bar: light-dark(#55565c, #c3c4ca);
-  --night: #0f0f10;
-  --cover-keep: 34%;
-  --cover-tone: #26272b;
-  --side: light-dark(#ececef, #19191b);
-  --side-ink: light-dark(#161618, #f5f5f7);
-  --side-soft: light-dark(#4d4d53, #bbbbc2);
-  --side-on: light-dark(rgba(0, 0, 0, .09), rgba(255, 255, 255, .12));
-  --side-accent: light-dark(#161618, #ffffff);
-  --i-deep: #1f1f23;
-  --i-main: #5b5c63;
-  --i-warm: #f0b94a;
-  --i-pale: #f5f5f7;
-  --i-mid: #a9abb3;
 }
 
 :root {
@@ -186,7 +118,7 @@ input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-colo
 .top nav svg, .top .cat-nav { display: none; }
 .top .btn, .top .icon { background: var(--side-on); color: var(--side-ink); }
 .top .btn:hover:not(:disabled), .top .icon:hover:not(:disabled) { background: var(--side-on); color: var(--side-accent); }
-.top .btn.main, .top .btn.main:hover:not(:disabled) { background: var(--side-accent); color: var(--side-on-accent, var(--side)); }
+.top .btn.main, .top .btn.main:hover:not(:disabled) { background: var(--side-accent); color: var(--side); }
 .top :focus-visible { outline-color: var(--side-accent); }
 .top .search { color: var(--ink); }
 .top .btn { flex: none; }
@@ -247,12 +179,6 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
   .line:hover .pill, .story:not(.lead-story):hover .pill { background: var(--strong); color: var(--on-strong); }
   .story:hover .scene { transform: scale(1.03); }
 }
-
-/* Demo only: compare the themes. */
-.looks { position: fixed; z-index: 12; right: 16px; bottom: 14px; display: flex; gap: 4px; padding: 5px; background: var(--pop); border: 1px solid var(--edge); border-radius: 12px; white-space: nowrap; font-size: var(--t-s); }
-.looks button { min-height: 40px; padding: 0 13px; border-radius: 8px; }
-.looks button[aria-pressed=true] { background: var(--strong); color: var(--on-strong); font-weight: 600; }
-body:has(.looks) footer { padding-bottom: 90px; }
 
 /* Covers and rails */
 .cover, .banner { --k: color-mix(in oklab, var(--c) var(--cover-keep), var(--cover-tone)); }
@@ -487,7 +413,6 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .lead-story .story-text { flex: none; padding: 20px; } .lead-story .story-art { flex: none; width: 100%; height: 190px; }
   .list { margin-top: 28px; padding-top: 18px; }
   .lines { columns: 1; } .lines li:nth-child(n + 6) { display: none; }
-  .looks { left: 12px; right: 12px; justify-content: center; } .looks button { padding: 0 9px; }
   .hero .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); }
   .hero .chip { flex: none; }
   .actions .btn { flex: 1 1 auto; padding: 8px 12px; font-size: var(--t-s); }
