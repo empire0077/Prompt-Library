@@ -21,6 +21,12 @@ test('search matches across Thai and English', () => {
   assert.ok(search(items, 'slide').some(i => i.title === 'โค้ชเตรียมนำเสนอผู้บริหาร'));
 });
 
+test('an exact title match does not hide the rest of its category', () => {
+  const make = (id: number, title: string) => ({ ...items[0], id, title, summary: '', tags: [], category: 'presentation' });
+  const found = search([make(1, 'ทำสไลด์'), make(2, 'หาว่าผู้ฟังต้องการอะไร')], 'สไลด์');
+  assert.deepEqual(found.map(i => i.id), [1, 2]);
+});
+
 test('search returns nothing for unrelated words, and everything for an empty query', () => {
   assert.equal(search(items, 'zzqx').length, 0);
   assert.equal(search(items, '  ').length, items.length);

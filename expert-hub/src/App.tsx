@@ -1,4 +1,4 @@
-import { Moon, Plus, Search, Sun, X } from 'lucide-react';
+import { LogOut, Moon, Plus, Search, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { categoryOf } from '../shared/categories';
 import type { Catalog, Item, ItemType } from '../shared/types';
@@ -133,7 +133,7 @@ export default function App() {
         <button className="icon" onClick={toggle} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         <a className="btn small" href="#create" aria-label="สร้าง" onClick={clearSearch}><Plus size={18} />สร้าง</a>
         {catalog.me
-          ? <button className="btn small" title={catalog.me.name} onClick={async () => { await client.signOut(); await reload(); say('ออกจากระบบแล้ว'); }}>ออกจากระบบ</button>
+          ? <button className="btn small signout" aria-label="ออกจากระบบ" title={catalog.me.name} onClick={async () => { await client.signOut(); await reload(); say('ออกจากระบบแล้ว'); }}><LogOut size={18} aria-hidden="true" />ออกจากระบบ</button>
           : <button className="btn small main" onClick={client.signIn}>เข้าสู่ระบบ</button>}
       </header>
 
@@ -159,7 +159,11 @@ export default function App() {
 
 function SignIn({ why, onClose, onSignIn, demo }: { why: string; onClose(): void; onSignIn(): void; demo: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current?.showModal();
+    return () => opener?.focus({ preventScroll: true });
+  }, []);
   return (
     <dialog ref={ref} className="ask" onClose={onClose} aria-labelledby="ask-title">
       <h2 id="ask-title">{why}</h2>

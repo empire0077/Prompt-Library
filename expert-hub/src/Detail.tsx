@@ -45,9 +45,13 @@ export default function Detail({ id, onClose }: { id: number; onClose(): void })
     call('POST', 'events', { type: 'view', itemId: id }).catch(() => {});
   }, [id]);
   useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
     dialog.current?.showModal();
     document.body.classList.add('locked');
-    return () => document.body.classList.remove('locked');
+    return () => {
+      document.body.classList.remove('locked');
+      opener?.focus({ preventScroll: true }); // keyboard users continue from the card they opened
+    };
   }, []);
 
   return (

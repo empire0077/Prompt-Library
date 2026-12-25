@@ -323,6 +323,7 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .top nav { order: 5; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; margin-left: -11px; }
   .search { order: 4; flex: 1 0 100%; }
 }
+@media (min-width: 761px) { .signout svg { display: none; } }
 @media (max-width: 760px) {
   .hero { min-height: 0; padding: 132px var(--gutter) 28px; }
   .big-search input { min-height: 60px; }
@@ -333,7 +334,7 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .wall { inset: -60px -20% auto; height: 340px; grid-template-columns: repeat(2, minmax(0, 1fr)); mask-image: linear-gradient(#000 26%, transparent 55%); -webkit-mask-image: linear-gradient(#000 26%, transparent 55%); align-content: start; }
   .composer, .talk, .editor form { grid-template-columns: minmax(0, 1fr); }
   .kinds { grid-template-columns: 1fr; }
-  .top { gap: 8px 6px; } .top .btn.small { padding: 5px 10px; } .top .icon { width: 40px; } .top a.btn.small { font-size: 0; gap: 0; }
+  .top { gap: 8px 6px; } .top .btn.small { padding: 5px 10px; } .top .icon { width: 40px; } .top a.btn.small, .top .signout { font-size: 0; gap: 0; }
   .logo { font-size: var(--t); gap: 7px; } .spacer { margin-left: 0; }
   .wall .cover:nth-child(n + 9) { display: none; }
   .banner { min-height: 200px; }

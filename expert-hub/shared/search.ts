@@ -74,10 +74,11 @@ export function search(items: Item[], query: string): Item[] {
   const whole = norm(query);
   if (!whole) return items;
   const ideas = parseQuery(query);
-  const scored: [Item, number][] = [];
+  const scored: { item: Item; score: number; bonus: number }[] = [];
   for (const item of items) {
     const fields = FIELDS.map(([get, weight]) => [norm(get(item)), weight] as const);
-    let score = whole.length > 1 && contains(fields[0][0], whole) ? 12 : 0;
+    const bonus = whole.length > 1 && contains(fields[0][0], whole) ? 12 : 0;
+    let score = 0;
     let found = 0;
     let known = false;
     for (const idea of ideas) {
@@ -89,13 +90,15 @@ export function search(items: Item[], query: string): Item[] {
       if (best) { score += best; found++; known ||= idea.length > 1; }
     }
     // One stray word in common is not a match, unless it is a known kind of work.
-    if (found && !known && ideas.length > 1 && found <= ideas.length / 2) score = 0;
+    if (found && !known && ideas.length > 1 && found <= ideas.length / 2 && !bonus) score = 0;
     // An item that covers every idea in the query should beat one that repeats a single idea.
     if (ideas.length) score *= 0.3 + 0.7 * (found / ideas.length);
-    if (score > 0) scored.push([item, score + popularity(item) * 0.4]);
+    if (score + bonus > 0) scored.push({ item, score: score + popularity(item) * 0.4, bonus });
   }
-  const top = Math.max(0, ...scored.map(s => s[1]));
-  return scored.filter(s => s[1] >= top * 0.25).sort((a, b) => b[1] - a[1]).map(s => s[0]);
+  // The bonus for an exact title only orders results. Counting it here would hide the rest of the category.
+  const top = Math.max(0, ...scored.map(s => s.score));
+  return scored.filter(s => s.bonus || s.score >= top * 0.25)
+    .sort((a, b) => b.score + b.bonus - a.score - a.bonus).map(s => s.item);
 }
 
 export interface Pick { item: Item; why: string }
