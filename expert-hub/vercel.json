@@ -3,6 +3,14 @@
   "regions": ["sin1"],
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "(aiexperthub|ai-expert-hub-eight)\\.vercel\\.app" }],
+      "destination": "https://prompthub.nawapat.tech/:path*",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.js" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
