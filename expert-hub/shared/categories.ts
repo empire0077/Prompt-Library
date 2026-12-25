@@ -2,23 +2,23 @@ import type { Category } from './types';
 
 /** Slugs match the categories of the original Prompt Library, so its prompts import unchanged. */
 export const CATEGORIES: Category[] = [
-  { slug: 'presentation', name: 'งานนำเสนอ', color: '#1a5fb4' },
-  { slug: 'management', name: 'บริหารจัดการ', color: '#2b3f8c' },
-  { slug: 'analysis', name: 'วิเคราะห์ธุรกิจ', color: '#0b6e6e' },
-  { slug: 'data-analytics', name: 'วิเคราะห์ข้อมูล', color: '#12708f' },
-  { slug: 'document', name: 'เอกสารและการประชุม', color: '#4b5a78' },
-  { slug: 'procurement', name: 'จัดซื้อจัดจ้าง', color: '#8a4b14' },
-  { slug: 'finance', name: 'การเงิน', color: '#0f6b5c' },
-  { slug: 'hr', name: 'ทรัพยากรบุคคล', color: '#9c4560' },
-  { slug: 'knowledge-management', name: 'จัดการความรู้', color: '#3b6e22' },
-  { slug: 'academic', name: 'งานวิชาการ', color: '#8c2f39' },
-  { slug: 'programming', name: 'พัฒนาระบบ', color: '#3a5366' },
-  { slug: 'sales-and-marketing', name: 'ขายและการตลาด', color: '#b23a1e' },
-  { slug: 'image-and-video', name: 'ภาพและวิดีโอ', color: '#a62f55' },
+  { slug: 'presentation', name: 'งานนำเสนอ' },
+  { slug: 'management', name: 'บริหารจัดการ' },
+  { slug: 'analysis', name: 'วิเคราะห์ธุรกิจ' },
+  { slug: 'data-analytics', name: 'วิเคราะห์ข้อมูล' },
+  { slug: 'document', name: 'เอกสารและการประชุม' },
+  { slug: 'procurement', name: 'จัดซื้อจัดจ้าง' },
+  { slug: 'finance', name: 'การเงิน' },
+  { slug: 'hr', name: 'ทรัพยากรบุคคล' },
+  { slug: 'knowledge-management', name: 'จัดการความรู้' },
+  { slug: 'academic', name: 'งานวิชาการ' },
+  { slug: 'programming', name: 'พัฒนาระบบ' },
+  { slug: 'sales-and-marketing', name: 'ขายและการตลาด' },
+  { slug: 'image-and-video', name: 'ภาพและวิดีโอ' },
 ];
 
 export const categoryOf = (slug: string): Category =>
-  CATEGORIES.find(c => c.slug === slug) ?? { slug, name: 'อื่นๆ', color: '#4b5a78' };
+  CATEGORIES.find(c => c.slug === slug) ?? { slug, name: 'อื่นๆ' };
 
 export interface Platform { id: string; name: string; url: string }
 export const PLATFORMS: Platform[] = [

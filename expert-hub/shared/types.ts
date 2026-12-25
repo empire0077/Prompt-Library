@@ -30,7 +30,7 @@ export interface User {
 /** What other people may see of a user. The email stays on the server. */
 export type PublicUser = Omit<User, 'email'>;
 
-export interface Category { slug: string; name: string; color: string }
+export interface Category { slug: string; name: string }
 
 export interface Item {
   id: number;

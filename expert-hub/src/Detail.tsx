@@ -1,5 +1,5 @@
 import { BadgeCheck, Check, Copy, Download, ExternalLink, FolderPlus, Heart, Link2, Pencil, Star, Trash2, TriangleAlert, User as Person, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { categoryOf, cautionFor, jobsFor, PLATFORMS } from '../shared/categories';
 import { compile, fieldsOf, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
@@ -85,7 +85,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
 
   return (
     <>
-      <header className="banner" style={{ '--c': categoryOf(item.category).color } as CSSProperties}>
+      <header className="banner">
         <CoverArt item={item} />
         <div>
           <p className="kind"><Icon size={18} aria-hidden="true" />{TYPE_NAMES[item.type]} {categoryOf(item.category).name}{item.visibility === 'private' && ' (ส่วนตัว)'}</p>
