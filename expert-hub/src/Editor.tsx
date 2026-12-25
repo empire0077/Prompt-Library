@@ -6,7 +6,7 @@ import { generate, LIMITS, OUTPUTS, type Brief } from '../shared/generate';
 import { TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import { ITEM_TYPES, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step } from '../shared/types';
 import { call } from './client';
-import { TYPE_ICONS } from './Cover';
+import { TYPE_ICONS } from './TypeIcons';
 import { Quality } from './Detail';
 import { go, useHub } from './hub';
 

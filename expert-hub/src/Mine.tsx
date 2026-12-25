@@ -75,7 +75,7 @@ export function Insights() {
       </section>
       <section>
         <h2>ของฉัน</h2>
-        <p>ฉันใช้ AI Expert ไปแล้ว {data.myUses.toLocaleString()} ครั้ง</p>
+        <p>ฉันใช้ไปแล้ว {data.myUses.toLocaleString()} ครั้ง</p>
         {mine.length > 0 && <table><thead><tr><th>ผลงานของฉัน</th><th>เปิดดู</th><th>นำไปใช้</th></tr></thead><tbody>{mine.map(m => <tr key={m.id}><td><a href={`#item-${m.id}`}>{byId.get(m.id)?.title}</a></td><td>{m.views}</td><td>{m.uses}</td></tr>)}</tbody></table>}
       </section>
       {catalog.me.role === 'admin' && (

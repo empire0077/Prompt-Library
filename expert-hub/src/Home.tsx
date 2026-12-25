@@ -3,12 +3,12 @@ import { useMemo, useState } from 'react';
 import { CATEGORIES, JOBS } from '../shared/categories';
 import { popularity, recommend } from '../shared/search';
 import { useHub } from './hub';
-import { List } from './List';
+import { List, Shelf } from './List';
 import { Scene, type SceneName } from './Scene';
 
 /** Two columns of five. The rest are one click away, in the full list. */
 const SHOWN = 10;
-/** Skills and AI Workforce are a taste each. */
+/** Two rows of three cards for everything else. */
 const FEW = 6;
 const TASKS = ['ทำสไลด์นำเสนอ', 'สรุปการประชุม', 'วิเคราะห์ข้อมูล', 'ร่าง TOR', 'ประเมินความเสี่ยง'];
 
@@ -78,17 +78,17 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
         ))}
       </section>
 
-      {picks.length > 0 && <List title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'} items={picks} />}
-      {top.length > 0 && <List id="row-top" title="ใช้มากที่สุด" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>} items={top} ranked />}
-      {skills.length > 0 && <List id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>} items={skills} />}
-      {workers.length > 0 && <List id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>} items={workers} />}
+      {top.length > 0 && <List id="row-top" title="10 อันดับที่ใช้มากที่สุด" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>} items={top} />}
+      {picks.length > 0 && <Shelf title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'} items={picks} />}
       {open && (
-        <List id="row-cat" title="เลือกตามหมวดงาน" hint={<a href={`#cat-${open.slug}`}>ดูทั้งหมด {open.items.length}<span className="sr"> รายการใน{open.name}</span></a>} items={open.items.slice(0, SHOWN)}>
+        <Shelf id="row-cat" title="เลือกตามหมวดงาน" hint={<a href={`#cat-${open.slug}`}>ดูทั้งหมด {open.items.length}<span className="sr"> รายการใน{open.name}</span></a>} items={open.items.slice(0, FEW)}>
           <div className="chips cats-pick" role="group" aria-label="หมวดงาน">
             {rows.map(r => <button key={r.slug} className={`chip ${open.slug === r.slug ? 'on' : ''}`} aria-pressed={open.slug === r.slug} onClick={() => setCat(r.slug)}>{r.name}</button>)}
           </div>
-        </List>
+        </Shelf>
       )}
+      {skills.length > 0 && <Shelf id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>} items={skills} />}
+      {workers.length > 0 && <Shelf id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>} items={workers} />}
     </div>
   );
 }

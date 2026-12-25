@@ -6,7 +6,7 @@ import { checksFor, scoreOf } from '../shared/quality';
 import { similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import type { Content, Item, ItemDetail, Variable } from '../shared/types';
 import { call, download, getClient } from './client';
-import { CoverArt, TYPE_ICONS } from './Cover';
+import { TYPE_ICONS } from './TypeIcons';
 import { dateTh, useHub } from './hub';
 import { Card, Rail } from './Rail';
 
@@ -23,7 +23,7 @@ export function Stars({ value, onPick }: { value: number; onPick?: (n: number) =
   );
 }
 
-/** Shows the blanks that are still empty in yellow, the same yellow as on the covers. */
+/** Shows the blanks that are still empty highlighted. */
 const Marked = ({ text, blanks }: { text: string; blanks: Variable[] }) => {
   const open = new Map(blanks.map(b => [`{${b.name}}`, b.label || b.name]));
   return <>{text.split(/(\{[^{}\n]{1,62}\})/g).map((part, i) => (open.has(part) ? <mark key={i}>{open.get(part)}</mark> : part))}</>;
@@ -86,9 +86,8 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
   return (
     <>
       <header className="banner">
-        <CoverArt item={item} />
         <div>
-          <p className="kind"><Icon size={18} aria-hidden="true" />{TYPE_NAMES[item.type]} {categoryOf(item.category).name}{item.visibility === 'private' && ' (ส่วนตัว)'}</p>
+          <p className="kind"><span className="badge"><Icon size={15} aria-hidden="true" />{TYPE_NAMES[item.type]}</span> {categoryOf(item.category).name}{item.visibility === 'private' && ' (ส่วนตัว)'}</p>
           <h1>{item.title}</h1>
           <p className="facts">
             {item.verified && <span><BadgeCheck size={17} aria-hidden="true" />ผ่านการตรวจสอบ</span>}
@@ -234,7 +233,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
           </div>
           {view === 'text' ? <pre tabIndex={0}><Marked text={text} blanks={blanks} /></pre>
             : <pre tabIndex={0} className="sample">{sample}</pre>}
-          {blanks.length > 0 && <p className="note">เหลือช่องสีเหลือง {blanks.length} ช่อง เติมที่นี่หรือไปเติมใน AI ก็ได้</p>}
+          {blanks.length > 0 && <p className="note">เหลือช่องที่ไฮไลต์ไว้ {blanks.length} ช่อง เติมที่นี่หรือไปเติมใน AI ก็ได้</p>}
           {isSkill
             ? <p className="note">วิธีติดตั้ง: บันทึกเป็นไฟล์ SKILL.md ในโฟลเดอร์{skillName && ` ${skillName}`} แล้วเพิ่มในหน้า Skills ของเครื่องมือ AI ที่รองรับ หรือวางเนื้อหาในแชตเพื่อใช้ครั้งเดียว</p>
             : platforms.length > 0 && (

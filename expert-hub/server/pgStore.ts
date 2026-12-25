@@ -46,7 +46,7 @@ export class PgStore implements Store {
   async addStarters(seeds: Seed[]) {
     await this.sql.begin(async tx => {
       const [owner] = await tx`
-        insert into expert_hub.users (email, name) values ('starter@ai-expert-hub.invalid', 'AI Expert Hub')
+        insert into expert_hub.users (email, name) values ('starter@ai-expert-hub.invalid', 'Prompt Marketplace')
         on conflict (email) do nothing returning id`;
       if (!owner) return;
       for (const s of seeds) {

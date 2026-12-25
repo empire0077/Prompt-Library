@@ -18,15 +18,12 @@ const first = chosen();
 if (first) paint(first);
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => chosen() ?? surrounding());
+  const [theme, show] = useState<Theme>(() => chosen() ?? surrounding());
   useEffect(() => {
-    const follow = () => { if (!chosen()) setTheme(surrounding()); };
+    const follow = () => { if (!chosen()) show(surrounding()); };
     DEVICE.addEventListener('change', follow);
     return () => DEVICE.removeEventListener('change', follow);
   }, []);
-  const toggle = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    keep('theme', next); paint(next); setTheme(next);
-  };
-  return { theme, toggle };
+  const setTheme = (next: Theme) => { keep('theme', next); paint(next); show(next); };
+  return { theme, setTheme };
 }
