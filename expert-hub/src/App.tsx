@@ -20,7 +20,7 @@ const itemIn = (hash: string) => (/^item-\d+$/.test(hash) ? Number(hash.slice(5)
 export function Logo() {
   return (
     <a className="logo" href="#home" aria-label="AI Expert Hub หน้าแรก">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#8b5cf6" /><path d="M9 7h14v18l-7-5-7 5z" fill="#fff" /><rect x="12" y="11" width="8" height="3" fill="#ffd84d" /></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style={{ fill: 'var(--brand)' }} /><path d="M9 7h14v18l-7-5-7 5z" fill="#fff" /><rect x="12" y="11" width="8" height="3" fill="#ffd84d" /></svg>
       <span>AI Expert Hub</span>
     </a>
   );

@@ -2,19 +2,19 @@ import type { Category } from './types';
 
 /** Slugs match the categories of the original Prompt Library, so its prompts import unchanged. */
 export const CATEGORIES: Category[] = [
-  { slug: 'presentation', name: 'งานนำเสนอ', color: '#7a2fb8' },
-  { slug: 'management', name: 'บริหารจัดการ', color: '#2e4ba0' },
-  { slug: 'analysis', name: 'วิเคราะห์ธุรกิจ', color: '#5b3fa8' },
-  { slug: 'data-analytics', name: 'วิเคราะห์ข้อมูล', color: '#1f5fae' },
+  { slug: 'presentation', name: 'งานนำเสนอ', color: '#1a5fb4' },
+  { slug: 'management', name: 'บริหารจัดการ', color: '#2b3f8c' },
+  { slug: 'analysis', name: 'วิเคราะห์ธุรกิจ', color: '#0b6e6e' },
+  { slug: 'data-analytics', name: 'วิเคราะห์ข้อมูล', color: '#12708f' },
   { slug: 'document', name: 'เอกสารและการประชุม', color: '#4b5a78' },
   { slug: 'procurement', name: 'จัดซื้อจัดจ้าง', color: '#8a4b14' },
   { slug: 'finance', name: 'การเงิน', color: '#0f6b5c' },
-  { slug: 'hr', name: 'ทรัพยากรบุคคล', color: '#a3386b' },
+  { slug: 'hr', name: 'ทรัพยากรบุคคล', color: '#9c4560' },
   { slug: 'knowledge-management', name: 'จัดการความรู้', color: '#3b6e22' },
   { slug: 'academic', name: 'งานวิชาการ', color: '#8c2f39' },
-  { slug: 'programming', name: 'พัฒนาระบบ', color: '#0e6a80' },
+  { slug: 'programming', name: 'พัฒนาระบบ', color: '#3a5366' },
   { slug: 'sales-and-marketing', name: 'ขายและการตลาด', color: '#b23a1e' },
-  { slug: 'image-and-video', name: 'ภาพและวิดีโอ', color: '#b0257f' },
+  { slug: 'image-and-video', name: 'ภาพและวิดีโอ', color: '#a62f55' },
 ];
 
 export const categoryOf = (slug: string): Category =>
