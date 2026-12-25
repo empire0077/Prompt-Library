@@ -6,8 +6,8 @@ import { useHub } from './hub';
 import { List } from './List';
 import { Scene, type SceneName } from './Scene';
 
-/** Three columns of three. The rest are one click away, in the full list. */
-const SHOWN = 9;
+/** Two columns of five. The rest are one click away, in the full list. */
+const SHOWN = 10;
 /** Skills and AI Workforce are a taste each. */
 const FEW = 6;
 const TASKS = ['ทำสไลด์นำเสนอ', 'สรุปการประชุม', 'วิเคราะห์ข้อมูล', 'ร่าง TOR', 'ประเมินความเสี่ยง'];
@@ -16,7 +16,7 @@ const TASKS = ['ทำสไลด์นำเสนอ', 'สรุปการ
 const STORIES: { scene: SceneName; title: string; text: string; go: string; href: string; category?: string; jobs: string[] }[] = [
   { scene: 'stage', title: 'เปลี่ยนข้อมูลกองโตเป็นสไลด์ที่เล่าเรื่องได้', text: 'วางข้อมูล บอกว่าใครเป็นผู้ฟัง แล้วได้โครงสไลด์ไปทำต่อ', go: 'ดูงานนำเสนอ', href: '#cat-presentation', category: 'presentation', jobs: ['executive', 'manager', 'academic'] },
   { scene: 'meeting', title: 'จบประชุมแล้ว สรุปส่งต่อได้เลย', text: 'แยกมติ งานที่ต้องทำ และผู้รับผิดชอบให้ครบ', go: 'ดูเอกสารและการประชุม', href: '#cat-document', category: 'document', jobs: ['manager', 'support'] },
-  { scene: 'team', title: 'ให้ AI หลายบทบาทช่วยงานชิ้นใหญ่', text: 'แม่แบบ agent, workflow และทีม พร้อมคัดลอกไปใช้', go: 'ดู AI Workforce', href: '#workforce', jobs: ['executive', 'developer'] },
+  { scene: 'team', title: 'ให้ AI หลายบทบาทช่วยงานชิ้นใหญ่', text: 'แม่แบบ agent, workflow และทีมที่พร้อมใช้', go: 'ดู AI Workforce', href: '#workforce', jobs: ['executive', 'developer'] },
   { scene: 'data', title: 'ตรวจข้อมูลก่อนเชื่อตัวเลข', text: 'หาค่าผิดปกติ รูปแบบ และแนวโน้มที่ซ่อนอยู่ในตาราง', go: 'ดูวิเคราะห์ข้อมูล', href: '#cat-data-analytics', category: 'data-analytics', jobs: ['analyst', 'engineer', 'developer'] },
   { scene: 'contract', title: 'ร่าง TOR ให้ครบก่อนส่งตรวจ', text: 'ไล่ขอบเขต เงื่อนไข และเกณฑ์ตรวจรับทีละข้อ', go: 'ดูจัดซื้อจัดจ้าง', href: '#cat-procurement', category: 'procurement', jobs: ['engineer', 'support'] },
 ];
@@ -52,7 +52,7 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
         <h1>วันนี้ให้ AI ช่วยงานอะไร</h1>
         <label className="big-search">
           <Search aria-hidden="true" />
-          <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปรายงานประชุม" aria-label="ค้นหาจากงานที่ต้องทำ"
+          <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปประชุม" aria-label="ค้นหาจากงานที่ต้องทำ"
             onChange={e => setQuery(e.target.value)} autoComplete="off" />
         </label>
         <div className="under-search">

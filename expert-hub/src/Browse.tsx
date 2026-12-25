@@ -40,7 +40,7 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
   const tags = useMemo(() => {
     const count = new Map<string, number>();
     for (const i of matched) for (const t of new Set(i.tags.map(t => t.toLowerCase()))) count.set(t, (count.get(t) ?? 0) + 1);
-    return [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t]) => t);
+    return [...count].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t]) => t);
   }, [matched]);
 
   // Searches that find nothing show what is missing from the library.

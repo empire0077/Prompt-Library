@@ -6,7 +6,7 @@ import type { Item, ItemType } from '../shared/types';
 export const TYPE_ICONS = { prompt: FileText, skill: Package, agent: Bot, workflow: Workflow, team: Users } satisfies Record<ItemType, unknown>;
 
 const INK = 'rgba(255,255,255,.55)';
-const SLOT = '#ffd84d';
+const SLOT = '#e6cb95';
 
 /** Bars follow the real text line by line; yellow marks the blanks to fill in. */
 function Lines({ shape, x, y, width, gap }: { shape: number[][]; x: number; y: number; width: number; gap: number }) {
