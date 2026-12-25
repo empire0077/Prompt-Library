@@ -8,7 +8,6 @@ import Detail from './Detail';
 import Editor from './Editor';
 import Home from './Home';
 import { HubContext, type Hub } from './hub';
-import { useLook, type Look } from './look';
 import { Insights, Mine } from './Mine';
 import { useTheme } from './theme';
 import Workforce from './Workforce';
@@ -40,7 +39,6 @@ export default function App() {
   const searchBox = useRef<HTMLInputElement>(null);
   const client = getClient();
   const { theme, toggle } = useTheme();
-  const { look, setLook } = useLook(client.demo);
 
   const reload = useCallback(async () => {
     try { setCatalog(await call<Catalog>('GET', 'catalog')); setFailed(''); } catch (e) { setFailed((e as Error).message); }
@@ -146,7 +144,7 @@ export default function App() {
           : page === 'mine' ? <Mine />
           : page === 'insights' ? <Insights />
           : page === 'create' || editId ? <Editor key={page} id={editId} />
-          : <Home setQuery={setQuery} look={look} />}
+          : <Home setQuery={setQuery} />}
       </main>
       <footer>AI Expert Hub พัฒนาต่อจาก Your Prompt Library{client.demo && ' (ตัวทดลอง ข้อมูลที่เพิ่มอยู่ในเบราว์เซอร์นี้เท่านั้น)'}</footer>
 
@@ -154,7 +152,6 @@ export default function App() {
       {why && (
         <SignIn why={why} onClose={() => setWhy('')} onSignIn={() => { setWhy(''); client.signIn(); }} demo={client.demo} />
       )}
-      {client.demo && <LookSwitch look={look} setLook={setLook} />}
       <Toast text={toast} />
     </HubContext.Provider>
   );
@@ -172,21 +169,6 @@ function SignIn({ why, onClose, onSignIn, demo }: { why: string; onClose(): void
       <h2 id="ask-title">{why}</h2>
       <div className="row"><button className="btn main" onClick={onSignIn}>{demo ? 'ทดลองเป็นสมาชิก' : 'เข้าสู่ระบบด้วย Google'}</button><button className="btn" onClick={onClose}>ไว้ทีหลัง</button></div>
     </dialog>
-  );
-}
-
-/** Demo only: lets the owner compare the open design choices on real pages. */
-function LookSwitch({ look, setLook }: { look: Look; setLook(change: Partial<Look>): void }) {
-  const pick = <K extends keyof Look>(key: K, name: string, options: [Look[K], string][]) => (
-    <div role="group" aria-label={name}><span>{name}</span>
-      {options.map(([v, label]) => <button key={v} aria-pressed={look[key] === v} onClick={() => setLook({ [key]: v })}>{label}</button>)}
-    </div>
-  );
-  return (
-    <aside className="looks" aria-label="เทียบแบบ">
-      {pick('home', 'หน้าแรก', [['rows', 'ทุกหมวด'], ['short', 'สั้น']])}
-      {pick('cards', 'การ์ด', [['full', 'สีเต็ม'], ['clean', 'พื้นเรียบ']])}
-    </aside>
   );
 }
 
