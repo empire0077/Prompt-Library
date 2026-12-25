@@ -1,6 +1,6 @@
-import { LogOut, Moon, Plus, Search, Sun, X } from 'lucide-react';
+import { Bookmark, ChartNoAxesColumn, Compass, House, LogOut, Moon, Package, Plus, Search, Sun, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { categoryOf } from '../shared/categories';
+import { CATEGORIES, categoryOf } from '../shared/categories';
 import type { Catalog, Item, ItemType } from '../shared/types';
 import Browse from './Browse';
 import { call, getClient, keep, remember } from './client';
@@ -8,8 +8,10 @@ import Detail from './Detail';
 import Editor from './Editor';
 import Home from './Home';
 import { HubContext, type Hub } from './hub';
+import { CATEGORY_ICONS } from './List';
 import { Insights, Mine } from './Mine';
 import { useTheme } from './theme';
+import { TONES, useTone } from './tone';
 import Workforce from './Workforce';
 
 const SKILLS: ItemType[] = ['skill'];
@@ -20,7 +22,7 @@ const itemIn = (hash: string) => (/^item-\d+$/.test(hash) ? Number(hash.slice(5)
 export function Logo() {
   return (
     <a className="logo" href="#home" aria-label="AI Expert Hub หน้าแรก">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style={{ fill: 'var(--brand)' }} /><path d="M9 7h14v18l-7-5-7 5z" fill="#fff" /><rect x="12" y="11" width="8" height="3" fill="#ffd84d" /></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style={{ fill: 'var(--brand)' }} /><path d="M9 7h14v18l-7-5-7 5z" fill="#fff" /><rect x="12" y="11" width="8" height="3" style={{ fill: 'var(--brand)' }} /></svg>
       <span>AI Expert Hub</span>
     </a>
   );
@@ -39,6 +41,7 @@ export default function App() {
   const searchBox = useRef<HTMLInputElement>(null);
   const client = getClient();
   const { theme, toggle } = useTheme();
+  const { tone, setTone } = useTone(client.demo);
 
   const reload = useCallback(async () => {
     try { setCatalog(await call<Catalog>('GET', 'catalog')); setFailed(''); } catch (e) { setFailed((e as Error).message); }
@@ -114,7 +117,8 @@ export default function App() {
   const editId = /^edit-\d+$/.test(page) ? Number(page.slice(5)) : null;
   const catSlug = page.startsWith('cat-') ? page.slice(4) : '';
   const browse = searching || page === 'explore' || page === 'skills' || !!catSlug;
-  const nav = [['home', 'หน้าแรก'], ['explore', 'สำรวจ'], ['skills', 'Skills'], ['workforce', 'AI Workforce'], ['mine', 'ของฉัน'], ['insights', 'สถิติ']];
+  const nav = [['home', 'หน้าแรก', House], ['explore', 'สำรวจ', Compass], ['skills', 'Skills', Package], ['workforce', 'AI Workforce', Users], ['mine', 'ของฉัน', Bookmark], ['insights', 'สถิติ', ChartNoAxesColumn]] as const;
+  const cats = CATEGORIES.filter(c => catalog.items.some(i => i.category === c.slug));
   const clearSearch = () => setQueryNow('');
 
   return (
@@ -122,13 +126,14 @@ export default function App() {
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>ข้ามไปเนื้อหา</a>
       <header className="top">
         <Logo />
-        <nav aria-label="เมนูหลัก">{nav.map(([k, name]) => <a key={k} href={`#${k}`} aria-current={page === k && !searching ? 'page' : undefined} onClick={clearSearch}>{name}</a>)}</nav>
-        {(searching || past || page !== 'home') && (
-          <label className={`search ${!searching && page === 'home' ? 'late' : ''}`}><Search size={18} aria-hidden="true" />
-            <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" />
-            {query && <button onClick={clearSearch} aria-label="ล้างคำค้น"><X size={16} /></button>}
-          </label>
-        )}
+        <label className={`search ${searching || past || page !== 'home' ? '' : 'late'}`}><Search size={18} aria-hidden="true" />
+          <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" />
+          {query && <button onClick={clearSearch} aria-label="ล้างคำค้น"><X size={16} /></button>}
+        </label>
+        <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k && !searching ? 'page' : undefined} onClick={clearSearch}><Icon size={19} aria-hidden="true" />{name}</a>)}</nav>
+        <nav className="cat-nav" aria-labelledby="cat-nav-title"><h2 id="cat-nav-title">หมวดงาน</h2>
+          {cats.map(c => { const Icon = CATEGORY_ICONS[c.slug]; return <a key={c.slug} href={`#cat-${c.slug}`} aria-current={catSlug === c.slug && !searching ? 'page' : undefined} onClick={clearSearch}><Icon size={19} aria-hidden="true" />{c.name}</a>; })}
+        </nav>
         <span className="spacer" />
         <button className="icon" onClick={toggle} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         <a className="btn small" href="#create" aria-label="สร้าง" onClick={clearSearch}><Plus size={18} />สร้าง</a>
@@ -153,6 +158,11 @@ export default function App() {
         <SignIn why={why} onClose={() => setWhy('')} onSignIn={() => { setWhy(''); client.signIn(); }} demo={client.demo} />
       )}
       <Toast text={toast} />
+      {client.demo && (
+        <aside className="looks" aria-label="เทียบโทนสี">
+          {TONES.map(([id, name]) => <button key={id} aria-pressed={tone === id} onClick={() => setTone(id)}>{name}</button>)}
+        </aside>
+      )}
     </HubContext.Provider>
   );
 }

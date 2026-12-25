@@ -2,25 +2,34 @@ import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CATEGORIES, JOBS } from '../shared/categories';
 import { popularity, recommend } from '../shared/search';
-import { Cover } from './Cover';
 import { useHub } from './hub';
-import { Card, Grid, Rail } from './Rail';
+import { List } from './List';
+import { Scene, type SceneName } from './Scene';
 
-/** Cards from one category, or picks, on the home page. The rest are one click away, in the full list. */
-const ROW = 8;
-/** Skills and AI Workforce are a taste each, without scrolling. */
-const FEW = 4;
+/** Three columns of three. The rest are one click away, in the full list. */
+const SHOWN = 9;
+/** Skills and AI Workforce are a taste each. */
+const FEW = 6;
 const TASKS = ['ทำสไลด์นำเสนอ', 'สรุปการประชุม', 'วิเคราะห์ข้อมูล', 'ร่าง TOR', 'ประเมินความเสี่ยง'];
+
+/** The stories at the top of the page. The first is the large one; a chosen job moves its own stories first. */
+const STORIES: { scene: SceneName; title: string; text: string; go: string; href: string; category?: string; jobs: string[] }[] = [
+  { scene: 'stage', title: 'เปลี่ยนข้อมูลกองโตเป็นสไลด์ที่เล่าเรื่องได้', text: 'วางข้อมูล บอกว่าใครเป็นผู้ฟัง แล้วได้โครงสไลด์ไปทำต่อ', go: 'ดูงานนำเสนอ', href: '#cat-presentation', category: 'presentation', jobs: ['executive', 'manager', 'academic'] },
+  { scene: 'meeting', title: 'จบประชุมแล้ว สรุปส่งต่อได้เลย', text: 'แยกมติ งานที่ต้องทำ และผู้รับผิดชอบให้ครบ', go: 'ดูเอกสารและการประชุม', href: '#cat-document', category: 'document', jobs: ['manager', 'support'] },
+  { scene: 'team', title: 'ให้ AI หลายบทบาทช่วยงานชิ้นใหญ่', text: 'แม่แบบ agent, workflow และทีม พร้อมคัดลอกไปใช้', go: 'ดู AI Workforce', href: '#workforce', jobs: ['executive', 'developer'] },
+  { scene: 'data', title: 'ตรวจข้อมูลก่อนเชื่อตัวเลข', text: 'หาค่าผิดปกติ รูปแบบ และแนวโน้มที่ซ่อนอยู่ในตาราง', go: 'ดูวิเคราะห์ข้อมูล', href: '#cat-data-analytics', category: 'data-analytics', jobs: ['analyst', 'engineer', 'developer'] },
+  { scene: 'contract', title: 'ร่าง TOR ให้ครบก่อนส่งตรวจ', text: 'ไล่ขอบเขต เงื่อนไข และเกณฑ์ตรวจรับทีละข้อ', go: 'ดูจัดซื้อจัดจ้าง', href: '#cat-procurement', category: 'procurement', jobs: ['engineer', 'support'] },
+];
 
 export default function Home({ setQuery }: { setQuery(q: string): void }) {
   const { catalog, recent, job, setJob, byId } = useHub();
   const { items } = catalog;
   const ranked = useMemo(() => [...items].sort((a, b) => popularity(b) - popularity(a)), [items]);
-  const top = useMemo(() => [...items].filter(i => i.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 10), [items]);
+  const top = useMemo(() => items.filter(i => i.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, SHOWN), [items]);
   const liked = useMemo(
     () => [...new Set([...catalog.favorites.map(id => byId.get(id)), ...recent])].filter(i => !!i),
     [catalog.favorites, recent, byId]);
-  const picks = useMemo(() => recommend(items, job, liked, ROW), [items, job, liked]);
+  const picks = useMemo(() => recommend(items, job, liked, FEW).map(p => p.item), [items, job, liked]);
   const jobInfo = JOBS.find(j => j.id === job);
   const rows = useMemo(() => {
     const first = jobInfo?.categories ?? [];
@@ -30,71 +39,55 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
   }, [ranked, jobInfo]);
   const [cat, setCat] = useState('');
   const open = rows.find(r => r.slug === cat) ?? rows[0];
-  const wall = useMemo(() => {
-    // One cover per category in turn, so the wall shows the whole range.
-    const groups = rows.map(r => r.items);
-    return Array.from({ length: 5 }, (_, n) => groups.map(g => g[n]).filter(Boolean)).flat().slice(0, 24);
-  }, [rows]);
-  const skills = ranked.filter(i => i.type === 'skill');
-  const workers = ranked.filter(i => ['agent', 'workflow', 'team'].includes(i.type));
-
-  const picked = picks.length > 0 && (
-    <Rail title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'}>{picks.map(p => <Card key={p.item.id} item={p.item} note={p.why} />)}</Rail>
-  );
-  const topTen = top.length > 0 && (
-    <Rail id="row-top" title="10 อันดับที่ใช้มากที่สุด" className="top10" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>}>
-      {top.map((i, n) => <div className="ranked" key={i.id}><span className="rank" aria-hidden="true">{n + 1}</span><Card item={i} /></div>)}
-    </Rail>
-  );
-  const skillRow = skills.length > 0 && <Rail id="row-skills" title="Skills สำหรับติดตั้งใน AI" className="four" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>}>{skills.slice(0, FEW).map(i => <Card key={i.id} item={i} />)}</Rail>;
-  const workRow = workers.length > 0 && <Rail id="row-workforce" title="AI Workforce พร้อมเข้าทีม" className="four" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>}>{workers.slice(0, FEW).map(i => <Card key={i.id} item={i} />)}</Rail>;
+  const skills = ranked.filter(i => i.type === 'skill').slice(0, FEW);
+  const workers = ranked.filter(i => ['agent', 'workflow', 'team'].includes(i.type)).slice(0, FEW);
+  const stories = STORIES
+    .filter(s => !s.category || rows.some(r => r.slug === s.category))
+    .sort((a, b) => Number(b.jobs.includes(job ?? '')) - Number(a.jobs.includes(job ?? '')))
+    .slice(0, 3);
 
   return (
-    <>
+    <div className="home">
       <section className="hero">
-        <div className="hero-text">
-          <h1>วันนี้ให้ AI ช่วยงานอะไร</h1>
-          <label className="big-search">
-            <Search aria-hidden="true" />
-            <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปรายงานประชุม" aria-label="ค้นหาจากงานที่ต้องทำ"
-              onChange={e => setQuery(e.target.value)} autoComplete="off" />
-          </label>
+        <h1>วันนี้ให้ AI ช่วยงานอะไร</h1>
+        <label className="big-search">
+          <Search aria-hidden="true" />
+          <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปรายงานประชุม" aria-label="ค้นหาจากงานที่ต้องทำ"
+            onChange={e => setQuery(e.target.value)} autoComplete="off" />
+        </label>
+        <div className="under-search">
           <div className="chips">
             {TASKS.map(t => <button key={t} className="chip" onClick={() => setQuery(t)}>{t}</button>)}
           </div>
-          {!recent.length && (
-            <ol className="start" aria-label="วิธีเริ่มใช้">
-              <li>ค้นหางานที่ต้องทำ</li><li>เติมช่องสีเหลือง</li><li>คัดลอกไปวางใน AI</li>
-            </ol>
-          )}
+          <label className="job-pick">แนะนำให้ตรงกับงานของ
+            <select id="job" value={job ?? ''} onChange={e => setJob(e.target.value || null)}>
+              <option value="">ทุกตำแหน่ง</option>
+              {JOBS.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
+            </select>
+          </label>
         </div>
-        {/* Decoration comes last, so the search box is first for anything that reads the page as text. */}
-        <div className="wall" aria-hidden="true">{wall.map(i => <Cover key={i.id} item={i} />)}</div>
       </section>
 
-      <nav className="catbar" aria-label="เลือกหมวด">
-        <ul>{rows.map(r => (
-          <li key={r.slug}><button aria-current={open?.slug === r.slug ? 'true' : undefined} onClick={() => { setCat(r.slug); document.getElementById('row-cat')?.scrollIntoView(); }}>{r.name}</button></li>
-        ))}</ul>
-      </nav>
+      <section className="stories" aria-label="เรื่องเด่น">
+        {stories.map((s, n) => (
+          <a key={s.scene} className={`story ${n === 0 ? 'lead-story' : ''}`} href={s.href}>
+            <span className="story-text"><b>{s.title}</b><span>{s.text}</span><span className="pill">{s.go}</span></span>
+            <span className="story-art"><Scene name={s.scene} /></span>
+          </a>
+        ))}
+      </section>
 
-      <label className="job-pick">จัดเรียงให้ตรงกับงานของ
-        <select id="job" value={job ?? ''} onChange={e => setJob(e.target.value || null)}>
-          <option value="">ทุกตำแหน่ง</option>
-          {JOBS.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
-        </select>
-      </label>
-
-      {topTen}
-      {picked}
-      {skillRow}
-      {workRow}
+      {picks.length > 0 && <List title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'} items={picks} />}
+      {top.length > 0 && <List id="row-top" title="ใช้มากที่สุด" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>} items={top} ranked />}
+      {skills.length > 0 && <List id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>} items={skills} />}
+      {workers.length > 0 && <List id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>} items={workers} />}
       {open && (
-        <section className="rail" id="row-cat">
-          <header><h2>{open.name}</h2><a href={`#cat-${open.slug}`}>ดูทั้งหมด {open.items.length}<span className="sr"> รายการใน{open.name}</span></a></header>
-          <div className="page-grid"><Grid items={open.items.slice(0, ROW)} /></div>
-        </section>
+        <List id="row-cat" title="เลือกตามหมวดงาน" hint={<a href={`#cat-${open.slug}`}>ดูทั้งหมด {open.items.length}<span className="sr"> รายการใน{open.name}</span></a>} items={open.items.slice(0, SHOWN)}>
+          <div className="chips cats-pick" role="group" aria-label="หมวดงาน">
+            {rows.map(r => <button key={r.slug} className={`chip ${open.slug === r.slug ? 'on' : ''}`} aria-pressed={open.slug === r.slug} onClick={() => setCat(r.slug)}>{r.name}</button>)}
+          </div>
+        </List>
       )}
-    </>
+    </div>
   );
 }
