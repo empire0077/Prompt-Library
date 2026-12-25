@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { after, describe, test } from 'node:test';
 import { handleApi } from '../shared/api';
 import { MemoryStore } from '../shared/memoryStore';
+import { STARTERS } from '../shared/starters';
 import type { Store } from '../shared/store';
 import type { ItemDetail, User } from '../shared/types';
 import { connect, PgStore } from '../server/pgStore';
@@ -29,6 +30,14 @@ async function database(): Promise<Setup> {
 const input = (over = {}, text = 'คุณคือ {บทบาท}') => ({
   type: 'prompt', title: 'ทดสอบ', summary: '', category: 'finance', platforms: ['claude', 'unknown'], tags: ['a', 'a'],
   visibility: 'public', sample: '', content: { blocks: [{ name: 'x', text }] }, ...over,
+});
+
+test('starter content is added once, even when two servers start together', { skip: !url }, async () => {
+  const { store } = await database();
+  const pg = store as PgStore;
+  await Promise.all([pg.addStarters(STARTERS), pg.addStarters(STARTERS)]);
+  await pg.addStarters(STARTERS);
+  assert.equal((await pg.listItems(null)).length, STARTERS.length);
 });
 
 for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', database] as const] : [])] as [string, () => Promise<Setup>][]) {

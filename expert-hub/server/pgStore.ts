@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import { qualityOf } from '../shared/quality';
 import { shapeOf } from '../shared/content';
-import { lastDays } from '../shared/memoryStore';
+import { lastDays, type Seed } from '../shared/memoryStore';
 import type { Store } from '../shared/store';
 import type { Collection, Content, EventType, Insights, Item, ItemInput, User } from '../shared/types';
 
@@ -40,6 +40,26 @@ export class PgStore implements Store {
         set name = excluded.name, avatar = coalesce(excluded.avatar, users.avatar), role = excluded.role, last_login_at = now()
       returning *`;
     return this.toUser(row);
+  }
+
+  /** Adds the starter content once. Its owner is the marker: only the call that creates the owner adds the items. */
+  async addStarters(seeds: Seed[]) {
+    await this.sql.begin(async tx => {
+      const [owner] = await tx`
+        insert into expert_hub.users (email, name) values ('starter@ai-expert-hub.invalid', 'AI Expert Hub')
+        on conflict (email) do nothing returning id`;
+      if (!owner) return;
+      for (const s of seeds) {
+        const [row] = await tx`
+          insert into expert_hub.items (type, title, summary, category, platforms, tags, visibility, sample, owner_id, quality, shape)
+          values (${s.type}, ${s.title}, ${s.summary}, ${s.category}, ${s.platforms}, ${s.tags}, ${s.visibility}, ${s.sample},
+            ${owner.id}, ${qualityOf(s.type, s.content, s.sample)}, ${tx.json(shapeOf(s.type, s.content))})
+          returning id`;
+        await tx`
+          insert into expert_hub.item_versions (item_id, version, content, note, created_by)
+          values (${row.id}, 1, ${tx.json(s.content as any)}, ${s.note}, ${owner.id})`;
+      }
+    });
   }
 
   async userById(id: number): Promise<User | null> {

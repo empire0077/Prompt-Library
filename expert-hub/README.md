@@ -36,7 +36,7 @@ Phase 3 ใช้กฎที่เขียนไว้ในโค้ด ไ�
 ## เปิดใช้งานจริง
 
 1. รัน `db/schema.sql` แล้ว `db/import-from-prompt-library.sql` ซึ่งคัดลอก prompt สาธารณะจากระบบเดิมโดยไม่แก้ของเดิม
-2. เพิ่มข้อมูลตัวอย่าง: `npx tsx db/starters-sql.ts` แล้วรัน SQL ที่ได้
+2. รัน `db/app-role.sql` เพื่อสร้างบัญชีฐานข้อมูลที่เข้าถึงได้เฉพาะ `expert_hub` (ข้อมูลตัวอย่างจะถูกเพิ่มเองเมื่อเปิดเว็บครั้งแรก)
 3. สร้างโปรเจกต์ใหม่ใน Vercel ตั้ง Root Directory เป็น `expert-hub`
 4. ตั้งค่า environment ตาม `.env.example`
 5. ใน Google Cloud เพิ่ม redirect URI เป็น `[APP_URL]/api/auth/callback`

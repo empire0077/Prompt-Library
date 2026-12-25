@@ -22,7 +22,13 @@ const DEMO_USER: User = { id: 1, email: 'demo@example.com', name: 'ผู้ท�
 let pg: PgStore | null = null;
 const database = () => (pg ??= new PgStore(connect(env('DATABASE_URL'))));
 const memory = demo ? MemoryStore.fromSeeds(STARTERS) : null;
-const store = (): Store => memory ?? database();
+let ready: Promise<void> | null = null;
+async function store(): Promise<Store> {
+  if (memory) return memory;
+  ready ??= database().addStarters(STARTERS);
+  try { await ready; } catch (err) { ready = null; throw err; } // try again on the next request
+  return database();
+}
 
 const cookies = { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' } as const;
 const STATE_COOKIE = 'oauth_state';
@@ -107,7 +113,7 @@ app.all('/api/*', async (req, res) => {
   if (req.method !== 'GET' && !req.is('application/json')) return res.status(415).json({ error: 'ต้องส่งข้อมูลแบบ JSON' });
   try {
     const user = await currentUser(req);
-    const result = await handleApi(store(), user, { method: req.method, path: req.path.slice('/api/'.length), body: req.body });
+    const result = await handleApi(await store(), user, { method: req.method, path: req.path.slice('/api/'.length), body: req.body });
     res.set('Cache-Control', 'no-store').status(result.status).json(result.body);
   } catch (err) {
     console.error('Request failed:', err);
