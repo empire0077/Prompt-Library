@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bracketsToSlots, compile, emptyContent, fieldsOf, shapeOf, skillMeta } from '../shared/content';
+import { generate } from '../shared/generate';
+import { MemoryStore } from '../shared/memoryStore';
+import { checksFor, scoreOf } from '../shared/quality';
+import { benefit, cardText, recommend, search, shortTitle, similar } from '../shared/search';
+import { STARTERS } from '../shared/starters';
+
+const items = await MemoryStore.fromSeeds(STARTERS).listItems(null);
+const first = (q: string) => search(items, q)[0]?.title;
+
+test('search finds work described in everyday Thai', () => {
+  assert.equal(first('ช่วยสรุปการประชุมหน่อย'), 'สรุปรายงานการประชุม');
+  assert.equal(first('อยากทำ TOR'), 'จัดทำร่าง TOR');
+  assert.match(first('ลูกค้าร้องเรียน')!, /ร้องเรียน/);
+});
+
+test('search matches across Thai and English', () => {
+  assert.ok(search(items, 'meeting').some(i => i.title === 'เลขานุการประชุม'));
+  assert.ok(search(items, 'slide').some(i => i.title === 'โค้ชเตรียมนำเสนอผู้บริหาร'));
+});
+
+test('an exact title match does not hide the rest of its category', () => {
+  const make = (id: number, title: string) => ({ ...items[0], id, title, summary: '', tags: [], category: 'presentation' });
+  const found = search([make(1, 'ทำสไลด์'), make(2, 'หาว่าผู้ฟังต้องการอะไร')], 'สไลด์');
+  assert.deepEqual(found.map(i => i.id), [1, 2]);
+});
+
+test('search returns nothing for unrelated words, and everything for an empty query', () => {
+  assert.equal(search(items, 'zzqx').length, 0);
+  assert.equal(search(items, '  ').length, items.length);
+});
+
+test('translating is not confused with converting', () => {
+  const [item] = items;
+  assert.equal(search([{ ...item, title: 'แปลงไฟล์', summary: '', tags: [] }], 'แปล').length, 0);
+});
+
+test('one stray word in a longer query is not a match', () => {
+  const [item] = items;
+  const balloon = { ...item, title: 'บอลลูนลมร้อน', summary: '', tags: [], category: 'image-and-video' };
+  assert.equal(search([balloon], 'ลาพักร้อนฮาวาย').length, 0);
+  assert.equal(search([balloon], 'บอลลูน').length, 1);
+});
+
+test('a short Latin term only matches a whole word', () => {
+  const [item] = items;
+  assert.equal(search([{ ...item, title: 'through the door', summary: '', tags: [], category: 'finance' }], 'hr').length, 0);
+});
+
+test('recommendations follow the job, then what the person liked', () => {
+  assert.equal(recommend(items, 'support', [])[0].item.category, 'document');
+  const liked = items.filter(i => i.title === 'สรุปรายงานการประชุม');
+  const picks = recommend(items, null, liked);
+  assert.ok(picks.length > 0);
+  assert.ok(!picks.some(p => p.item.id === liked[0].id));
+  assert.match(picks[0].why, /^คล้ายกับ/);
+  assert.deepEqual(recommend(items, null, []), []);
+});
+
+test('similar never lists the item itself', () => {
+  for (const item of items) assert.ok(!similar(items, item).some(i => i.id === item.id));
+});
+
+test('blanks come from the text, each once, with saved labels', () => {
+  const content = { ...emptyContent(), blocks: [{ name: '', text: 'ถึง {ชื่อ} จาก {ชื่อ} เรื่อง {topic}' }], variables: [{ name: 'topic', label: 'หัวข้อ' }, { name: 'unused' }] };
+  assert.deepEqual(fieldsOf('prompt', content), [{ name: 'ชื่อ' }, { name: 'topic', label: 'หัวข้อ' }]);
+  assert.equal(compile('prompt', '', content, { topic: '$& งบ' }), 'ถึง {ชื่อ} จาก {ชื่อ} เรื่อง $& งบ');
+});
+
+test('JSON in a prompt is not taken for a blank, and skill files are never filled', () => {
+  const blocks = [{ name: '', text: '{"a": 1} { x: 2 }' }];
+  assert.deepEqual(fieldsOf('prompt', { ...emptyContent(), blocks }), []);
+  assert.deepEqual(fieldsOf('skill', { ...emptyContent(), blocks: [{ name: '', text: '{name}' }] }), []);
+});
+
+test('square brackets become blanks, but links do not', () => {
+  assert.equal(bracketsToSlots('เขียน [หัวข้อ] ดู [เว็บ](https://x.y)'), 'เขียน {หัวข้อ} ดู [เว็บ](https://x.y)');
+});
+
+test('a compiled team names every role and stops for people', () => {
+  const team = STARTERS.find(s => s.type === 'team')!;
+  const out = compile('team', team.title, team.content);
+  for (const r of team.content.roles) assert.ok(out.includes(r.name));
+  assert.match(out, /หยุดรอให้คนตรวจ/);
+});
+
+test('cover outline marks blanks and stays inside its width', () => {
+  const shape = shapeOf('prompt', { ...emptyContent(), blocks: [{ name: '', text: `${'ก'.repeat(500)}\nส่ง {ชื่อผู้รับ} ด้วย` }] });
+  assert.ok(shape.every(row => row.reduce((s, n) => s + Math.abs(n), 0) <= 40));
+  assert.ok(shape[1].some(n => n < 0));
+});
+
+test('a generated prompt meets every structure check except the sample', () => {
+  const blocks = generate({ task: 'สรุปยอดขาย', role: 'นักวิเคราะห์การขาย', audience: 'ผู้จัดการฝ่ายขาย', source: '', output: 'ตาราง', limits: ['ห้ามแต่งข้อมูลหรือตัวเลขเอง'] });
+  const failed = checksFor('prompt', { ...emptyContent(), blocks }, '').filter(c => !c.ok).map(c => c.label);
+  assert.deepEqual(failed, ['มีตัวอย่างผลลัพธ์']);
+});
+
+test('quality points add up to 100 for every type', () => {
+  for (const type of ['prompt', 'skill', 'agent', 'workflow', 'team', 'json'] as const) {
+    assert.equal(checksFor(type, emptyContent(), '').reduce((s, c) => s + c.points, 0), 100);
+    assert.equal(scoreOf(checksFor(type, emptyContent(), '')), 0);
+  }
+});
+
+test('skill front matter is read', () => {
+  assert.deepEqual(skillMeta('---\nname: "x"\ndescription: ทำงาน\n---\n# X'), { name: 'x', description: 'ทำงาน' });
+  assert.deepEqual(skillMeta('# no front matter'), { name: '', description: '' });
+});
+
+test('short titles drop the shared opening words', () => {
+  assert.deepEqual(shortTitle('ผู้เชี่ยวชาญด้านการวิเคราะห์ SWOT (SWOT Expert)'), { main: 'วิเคราะห์ SWOT', sub: 'SWOT Expert' });
+  assert.deepEqual(shortTitle('[PEA TOR Draft] โครงร่าง'), { main: 'โครงร่าง', sub: 'PEA TOR Draft' });
+});
+
+test('search finds items by what people call their type', () => {
+  assert.equal(search(items, 'agent')[0].type, 'agent');
+  assert.equal(search(items, 'สร้างทีม AI ช่วยงาน')[0].type, 'team');
+  assert.equal(search(items, 'workflow')[0].type, 'workflow');
+});
+
+test('cards lead with what an item does, not with background', () => {
+  assert.equal(benefit('การนำเสนอที่ดีไม่ง่าย Prompt นี้ช่วยวิเคราะห์สไลด์'), 'ช่วยวิเคราะห์สไลด์');
+  assert.equal(benefit('ผู้ช่วยด้านงบประมาณ ช่วยจัดสรรงบ'), 'ช่วยจัดสรรงบ');
+  assert.equal(benefit('AI จะช่วยวิเคราะห์ Funnel'), 'ช่วยวิเคราะห์ Funnel');
+  assert.equal(benefit('แปลงบันทึกเป็นรายงาน'), 'แปลงบันทึกเป็นรายงาน');
+});
+
+test('a card uses the short text until the owner changes the description', () => {
+  const title = 'A/B Test Analysis';
+  const summary = 'A/B testing is a statistical method to compare two variants and determine which performs better, enabling data-driven optimization decisions.';
+  assert.match(cardText({ title, summary }), /^ช่วยดูผลทดสอบ 2 แบบ/);
+  assert.equal(cardText({ title, summary: 'เทียบสองแบบ' }), 'เทียบสองแบบ');
+  assert.equal(cardText({ title: 'ของใหม่', summary: 'ช่วยสรุปงาน' }), 'ช่วยสรุปงาน');
+});
