@@ -5,6 +5,7 @@ import { fromBase64 } from '../shared/files';
 import { flowIn, type Flow } from '../shared/flow';
 import { compile, fieldsOf, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
+import { samplePicture } from '../shared/samplePictures';
 import { cardText, similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import type { Content, Item, ItemDetail, Risk, Variable } from '../shared/types';
 import { Held, held, Withdraw } from './Approval';
@@ -178,6 +179,8 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
   const [values, setValues] = useState<Record<string, string>>(() => { const kept = filled(item.id); return Object.fromEntries(fields.map(f => [f.name, kept[f.name] ?? f.value ?? ''])); });
   const type = (name: string, value: string) => { const next = { ...values, [name]: value }; setValues(next); keepFilled(item.id, next); };
   const [view, setView] = useState<'text' | 'sample'>('text');
+  const picture = useMemo(() => samplePicture(item.title, sample), [item.title, sample]);
+  const [asText, setAsText] = useState(false);
   const [copied, setCopied] = useState('');
   const text = useMemo(() => compile(item.type, item.title, content, values), [item, content, values]);
   const blanks = fields.filter(f => !values[f.name]?.trim());
@@ -248,7 +251,7 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
       {files.length > 0 && <section aria-label="ไฟล์ใน skill นี้"><h2>ไฟล์ประกอบ</h2><Files files={files} /></section>}
       {(isSkill || isJson || risks.length > 0) && <Risks risks={risks} of={item.type} />}
 
-      <div className={`composer ${fields.length ? '' : 'wide'}`}>
+      <div className={`composer ${fields.length ? '' : 'wide'} ${view === 'sample' && picture ? 'pictured' : ''}`}>
         {fields.length > 0 && (
           <div className="fields">
             <h2>เติมข้อมูลของคุณ</h2>
@@ -276,7 +279,10 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
             )}
           </div>
           {view === 'text' ? <pre tabIndex={0} className={isJson ? 'code' : undefined}>{isJson ? text.slice(0, SHOWN) : <Marked text={text} blanks={blanks} />}</pre>
-            : <pre tabIndex={0} className="sample">{sample}</pre>}
+            : picture && !asText
+              ? <div className="shot" tabIndex={0} role="region" aria-label="ภาพตัวอย่างผลลัพธ์ เลื่อนดูได้"><img src={picture.src} width={picture.width} height={picture.height} alt="ภาพผลลัพธ์ฉบับเต็ม อ่านเนื้อหาเดียวกันได้ที่ปุ่มอ่านแบบข้อความ" /></div>
+              : <pre tabIndex={0} className="sample">{sample}</pre>}
+          {view === 'sample' && picture && <button className="btn small as-text" onClick={() => setAsText(!asText)}>{asText ? 'ดูแบบภาพ' : 'อ่านแบบข้อความ'}</button>}
           {isJson && view === 'text' && text.length > SHOWN && <p className="note">แสดงเฉพาะส่วนต้นของไฟล์ ปุ่มคัดลอกและดาวน์โหลดได้ทั้งไฟล์</p>}
           {blanks.length > 0 && <p className="note">เหลือช่องสีเหลือง {blanks.length} ช่อง เติมที่นี่หรือไปเติมใน AI ก็ได้</p>}
           {isSkill

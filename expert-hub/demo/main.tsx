@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { handleApi } from '../shared/api';
 import { MemoryStore, type MemoryState, type Seed } from '../shared/memoryStore';
+import { qualityOf } from '../shared/quality';
 import { STARTERS } from '../shared/starters';
 import type { User } from '../shared/types';
 import App from '../src/App';
@@ -24,6 +25,18 @@ async function start() {
   const saved = remember<{ version: number; state: MemoryState } | null>('demo', null);
   const save = () => keep('demo', { version: VERSION, state: store.state });
   const store: MemoryStore = saved?.version === VERSION ? new MemoryStore(saved.state, save) : MemoryStore.fromSeeds([...extra, ...STARTERS], save);
+  // A browser that kept an earlier copy gets the new items and samples, and keeps its own changes.
+  for (const seed of extra) {
+    const known = store.state.rows.some(r => r.item.id === seed.id);
+    store.addOnce(seed);
+    const row = store.state.rows.find(r => r.item.id === seed.id)!;
+    if (!known) row.item.uses = seed.uses ?? 0;
+    if (!row.sample && seed.sample) {
+      row.sample = seed.sample;
+      row.item.hasSample = true;
+      row.item.quality = qualityOf(row.item.type, row.versions.at(-1)!.content, seed.sample);
+    }
+  }
   for (const { files, ...seed } of EXAMPLES) store.addOnce(seed, files);
   await store.archiveItem(9901); // an earlier example that browsers may still hold
   let user: User | null = remember('demo-member', false) ? MEMBER : null;

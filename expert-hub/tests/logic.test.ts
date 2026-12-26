@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bracketsToSlots, compile, emptyContent, fieldsOf, shapeOf, skillMeta } from '../shared/content';
 import { generate } from '../shared/generate';
 import { MemoryStore } from '../shared/memoryStore';
 import { checksFor, scoreOf } from '../shared/quality';
+import { samplePicture } from '../shared/samplePictures';
 import { benefit, cardText, recommend, search, shortTitle, similar } from '../shared/search';
 import { STARTERS } from '../shared/starters';
 
@@ -134,4 +136,16 @@ test('a card uses the short text until the owner changes the description', () =>
   assert.match(cardText({ title, summary }), /^ช่วยดูผลทดสอบ 2 แบบ/);
   assert.equal(cardText({ title, summary: 'เทียบสองแบบ' }), 'เทียบสองแบบ');
   assert.equal(cardText({ title: 'ของใหม่', summary: 'ช่วยสรุปงาน' }), 'ช่วยสรุปงาน');
+});
+
+test('a sample picture is shown only with the text it was made from', () => {
+  const file = readFileSync('shared/samplePictures.ts', 'utf8');
+  const rows = [...file.matchAll(/^ {2}'(.+)': \[(\d+), '([\w-]+)', \d+\],$/gm)];
+  assert.equal(rows.length, 23);
+  for (const [, title, length, name] of rows) {
+    assert.ok(existsSync(`public/samples/${name}.webp`), name);
+    assert.equal(samplePicture(title, 'x'.repeat(Number(length)))?.src, `./samples/${name}.webp`);
+    assert.equal(samplePicture(title, 'ข้อความใหม่ของเจ้าของ'), null);
+  }
+  assert.equal(samplePicture('ไม่มีภาพ', ''), null);
 });

@@ -320,6 +320,12 @@ dialog::backdrop { background: light-dark(rgba(10, 13, 18, .3), rgba(0, 0, 0, .6
 .switch button { min-height: 44px; border-radius: 4px; color: var(--soft); }
 .switch button[aria-pressed=true] { background: var(--raised); color: var(--ink); font-weight: 600; }
 pre { margin: 0; font: inherit; font-size: var(--t-s); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--well); padding: 16px; border-radius: 10px; overflow-y: auto; max-height: 420px; }
+/* Beside the blanks a picture is too small to read, so it takes their place until the prompt is shown again. */
+@media (min-width: 761px) { .composer.pictured { grid-template-columns: minmax(0, 1fr); } .pictured .fields { display: none; } .pictured .result { width: 100%; max-width: 820px; margin: 0 auto; } }
+/* Wide enough to read on a phone, where it scrolls sideways too. */
+.shot { overflow: auto; max-height: min(720px, 75vh); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.shot img { display: block; width: 100%; min-width: 600px; height: auto; }
+.as-text { justify-self: start; }
 .go .main small, .early small { display: block; color: inherit; line-height: 1.2; }
 .early .main { min-height: 52px; min-width: 260px; }
 .go, .open { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
