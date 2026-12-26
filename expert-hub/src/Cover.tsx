@@ -1,4 +1,5 @@
-import { Bot, FileText, Package, Users, Workflow } from 'lucide-react';
+import { Bot, FileText, Package, Sparkles, Users, Workflow } from 'lucide-react';
+import { CATEGORY_ICONS } from './List';
 import { shortTitle, TYPE_NAMES } from '../shared/search';
 import type { Item, ItemType } from '../shared/types';
 
@@ -98,9 +99,10 @@ export function CoverArt({ item }: { item: Pick<Item, 'type' | 'shape' | 'catego
 export function Cover({ item }: { item: Item }) {
   const { main, sub } = shortTitle(item.title);
   const Icon = TYPE_ICONS[item.type];
+  const Work = CATEGORY_ICONS[item.category] ?? Sparkles;
   return (
     <span className="cover">
-      <CoverArt item={item} />
+      <span className="tile"><Work size={26} strokeWidth={1.75} aria-hidden="true" /></span>
       <span className="cover-text">
         <span className="cover-type"><Icon size={16} aria-hidden="true" />{TYPE_NAMES[item.type]}</span>
         <b>{main}</b>

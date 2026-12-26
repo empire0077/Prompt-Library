@@ -21,7 +21,7 @@ const STORIES: { scene: SceneName; title: string; text: string; go: string; href
   { scene: 'contract', title: 'ร่าง TOR ให้ครบก่อนส่งตรวจ', text: 'ไล่ขอบเขต เงื่อนไข และเกณฑ์ตรวจรับทีละข้อ', go: 'ดูจัดซื้อจัดจ้าง', href: '#cat-procurement', category: 'procurement', jobs: ['engineer', 'support'] },
 ];
 
-export default function Home({ setQuery }: { setQuery(q: string): void }) {
+export default function Home({ search }: { search(q: string): void }) {
   const { catalog, recent, job, setJob, byId } = useHub();
   const { items } = catalog;
   const ranked = useMemo(() => [...items].sort((a, b) => popularity(b) - popularity(a)), [items]);
@@ -50,13 +50,16 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
     <div className="home">
       <section className="hero">
         <h1>วันนี้ให้ AI ช่วยงานอะไร</h1>
-        <label className="big-search">
-          <Search aria-hidden="true" />
-          <input id="hero-search" type="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปประชุม" aria-label="ค้นหาจากงานที่ต้องทำ"
-            onChange={e => setQuery(e.target.value)} autoComplete="off" />
-        </label>
+        <form className="big-search" role="search" onSubmit={e => {
+          e.preventDefault();
+          const box = e.currentTarget.elements.namedItem('hero-search') as HTMLInputElement;
+          if (box.value.trim()) search(box.value); else box.focus();
+        }}>
+          <input id="hero-search" type="search" enterKeyHint="search" placeholder="พิมพ์งานที่ต้องทำ เช่น สรุปประชุม" aria-label="ค้นหาจากงานที่ต้องทำ" autoComplete="off" />
+          <button type="submit" aria-label="ค้นหา"><Search aria-hidden="true" /></button>
+        </form>
         <div className="chips">
-          {TASKS.map(t => <button key={t} className="chip" onClick={() => setQuery(t)}>{t}</button>)}
+          {TASKS.map(t => <button key={t} className="chip" onClick={() => search(t)}>{t}</button>)}
         </div>
       </section>
 

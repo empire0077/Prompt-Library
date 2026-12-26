@@ -169,7 +169,7 @@ export const TYPE_NAMES: Record<ItemType, string> = {
 };
 
 export const TYPE_ABOUT: Record<ItemType, string> = {
-  prompt: 'คำสั่งพร้อมช่องให้เติม ใช้ครั้งละงาน',
+  prompt: 'คำสั่งสำเร็จรูป คัดลอกไปวางใน AI ได้เลย',
   skill: 'ไฟล์ SKILL.md ที่สอนให้ AI ทำงานหนึ่งเป็น',
   agent: 'บทบาทถาวร ตั้งเป็น GPT, Gem หรือ Project ได้',
   workflow: 'ลำดับงานหลายขั้น มีจุดให้คนตรวจ',

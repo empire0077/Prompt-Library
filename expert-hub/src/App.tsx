@@ -1,6 +1,7 @@
 import { Bookmark, ChartNoAxesColumn, Compass, House, LogOut, Moon, Package, Plus, Search, Sun, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, categoryOf } from '../shared/categories';
+import { fromHash, itemIn, queryIn, searchPage, toHash } from '../shared/route';
 import type { Catalog, Item, ItemType } from '../shared/types';
 import Browse from './Browse';
 import { call, getClient, keep, remember } from './client';
@@ -14,9 +15,13 @@ import { useTheme } from './theme';
 import Workforce from './Workforce';
 
 const SKILLS: ItemType[] = ['skill'];
-const readHash = (url: string) => { try { return decodeURIComponent(new URL(url).hash.slice(1)); } catch { return ''; } };
-const currentHash = () => readHash(location.href);
-const itemIn = (hash: string) => (/^item-\d+$/.test(hash) ? Number(hash.slice(5)) : null);
+const currentHash = () => fromHash(location.hash);
+/** How many steps back in the browser's history the page behind an open item is. 0 when the item was opened by its link. */
+const stepsBack = () => Number(history.state?.steps) || 0;
+
+const TITLES: Record<string, string> = {
+  explore: 'สำรวจทั้งหมด', 'search/': 'สำรวจทั้งหมด', skills: 'Skills', workforce: 'AI Workforce', mine: 'ของฉัน', insights: 'สถิติ', create: 'สร้าง', edit: 'แก้ไข',
+};
 
 export function Logo() {
   return (
@@ -32,11 +37,12 @@ export default function App() {
   const [failed, setFailed] = useState('');
   const [hash, setHash] = useState(currentHash);
   const [page, setPage] = useState(() => (itemIn(currentHash()) ? 'home' : currentHash() || 'home'));
-  const [query, setQueryNow] = useState('');
+  const [typed, setTyped] = useState(() => queryIn(currentHash()) ?? ''); // what the header's search box holds
   const [toast, setToast] = useState('');
   const [why, setWhy] = useState('');
   const [job, setJobNow] = useState<string | null>(() => remember('job', null));
   const [recentIds, setRecentIds] = useState<number[]>(() => remember('recent', []));
+  const itemSteps = useRef(stepsBack());
   const searchBox = useRef<HTMLInputElement>(null);
   const client = getClient();
   const { theme, setTheme } = useTheme();
@@ -48,10 +54,19 @@ export default function App() {
 
   useEffect(() => {
     const onHash = (e: HashChangeEvent) => {
-      const next = readHash(e.newURL) || 'home';
+      const next = fromHash(new URL(e.newURL).hash) || 'home'; // not the current address: two changes in a row arrive as two events
       setHash(next);
-      if (itemIn(next)) return; // details open on top of the page behind them
-      setPage(prev => { if (prev !== next) { setQueryNow(''); scrollTo(0, 0); } return next; });
+      if (itemIn(next)) { // details open on top of the page behind them
+        if (history.state?.steps === undefined) {
+          const fromItem = itemIn(fromHash(new URL(e.oldURL).hash));
+          const steps = !fromItem ? 1 : itemSteps.current && itemSteps.current + 1;
+          history.replaceState({ steps }, '');
+        }
+        itemSteps.current = stepsBack();
+        return;
+      }
+      setTyped(queryIn(next) ?? '');
+      setPage(prev => { if (prev !== next) scrollTo(0, 0); return next; });
     };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
@@ -72,21 +87,36 @@ export default function App() {
   // On the home page the header's search box appears once the large one has scrolled away.
   const [past, setPast] = useState(false);
   useEffect(() => {
-    const onScroll = () => setPast(scrollY > 340);
+    const onScroll = () => {
+      const box = document.getElementById('hero-search');
+      // The header grows when its box appears and may push the page down, hence the wider limit for hiding it again.
+      if (box) setPast(was => box.getBoundingClientRect().bottom < (was ? 64 : 0));
+    };
     addEventListener('scroll', onScroll, { passive: true });
     return () => removeEventListener('scroll', onScroll);
   }, []);
 
-  const searching = query.trim() !== '';
-  const setQuery = (q: string) => { if (!searching && q.trim()) scrollTo(0, 0); setQueryNow(q); };
-  // The home page's search box gives way to the one in the header as soon as something is typed.
-  useEffect(() => {
-    if (!searching) return;
-    const box = searchBox.current;
-    if (box && document.activeElement !== box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-  }, [searching]);
+  const query = queryIn(page);
+  const searching = query !== null;
+  /** Shows a page without waiting for the browser, either as a new step in its history or in place of the current one. */
+  const show = (next: string, inPlace: boolean) => {
+    history[inPlace ? 'replaceState' : 'pushState'](null, '', toHash(next));
+    setHash(next);
+    setPage(next);
+    if (!inPlace) scrollTo(0, 0);
+  };
+  /** One search is one step in the history, however many letters it takes to type. */
+  const search = (q: string) => {
+    setTyped(q);
+    if (searching || q.trim()) show(searchPage(q.trim()), searching);
+  };
+  const toResults = () => document.getElementById('main')?.focus({ preventScroll: true });
+  const closeItem = () => { if (stepsBack()) history.go(-stepsBack()); else show(page, true); };
 
   const byId = useMemo(() => new Map(catalog?.items.map(i => [i.id, i])), [catalog]);
+
+  const heading = byId.get(itemIn(hash) ?? 0)?.title ?? (query ? `ค้นหา ${query}` : page.startsWith('cat-') ? categoryOf(page.slice(4)).name : TITLES[page.replace(/-\d+$/, '')]);
+  useEffect(() => { document.title = heading ? `${heading} | Prompt Hub` : 'Prompt Hub'; }, [heading]);
 
   if (!catalog) {
     return <div className="boot">{failed ? <><p role="alert">{failed}</p><button className="btn" onClick={reload}>ลองใหม่</button></> : <p role="status">กำลังเปิด Prompt Hub</p>}</div>;
@@ -117,24 +147,23 @@ export default function App() {
   const browse = searching || page === 'explore' || page === 'skills' || !!catSlug;
   const nav = [['home', 'หน้าแรก', House], ['explore', 'สำรวจ', Compass], ['skills', 'Skills', Package], ['workforce', 'AI Workforce', Users], ['mine', 'ของฉัน', Bookmark], ['insights', 'สถิติ', ChartNoAxesColumn]] as const;
   const cats = CATEGORIES.filter(c => catalog.items.some(i => i.category === c.slug));
-  const clearSearch = () => setQueryNow('');
 
   return (
     <HubContext.Provider value={hub}>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>ข้ามไปเนื้อหา</a>
       <header className="top">
         <Logo />
-        <label className={`search ${searching || past || page !== 'home' ? '' : 'late'}`}><Search size={18} aria-hidden="true" />
-          <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" />
-          {query && <button onClick={clearSearch} aria-label="ล้างคำค้น"><X size={16} /></button>}
-        </label>
-        <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k && !searching ? 'page' : undefined} onClick={clearSearch}><Icon size={19} aria-hidden="true" />{name}</a>)}</nav>
+        <form className={`search ${past || page !== 'home' ? '' : 'late'}`} role="search" onSubmit={e => { e.preventDefault(); search(typed); if (typed.trim()) toResults(); }}><Search size={18} aria-hidden="true" />
+          <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={typed} onChange={e => search(e.target.value)} autoComplete="off" />
+          {typed && <button type="button" onClick={() => { search(''); searchBox.current?.focus(); }} aria-label="ล้างคำค้น"><X size={16} /></button>}
+        </form>
+        <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{k === 'workforce' ? <><span className="long">{name}</span><span className="short">ทีม AI</span></> : name}</a>)}</nav>
         <nav className="cat-nav" aria-labelledby="cat-nav-title"><h2 id="cat-nav-title">หมวดงาน</h2>
-          {cats.map(c => { const Icon = CATEGORY_ICONS[c.slug]; return <a key={c.slug} href={`#cat-${c.slug}`} aria-current={catSlug === c.slug && !searching ? 'page' : undefined} onClick={clearSearch}><Icon size={19} aria-hidden="true" />{c.name}</a>; })}
+          {cats.map(c => { const Icon = CATEGORY_ICONS[c.slug]; return <a key={c.slug} href={`#cat-${c.slug}`} aria-current={catSlug === c.slug ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{c.name}</a>; })}
         </nav>
         <span className="spacer" />
         <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
-        <a className="btn small" href="#create" aria-label="สร้าง" onClick={clearSearch}><Plus size={18} />สร้าง</a>
+        <a className="btn small" href="#create" aria-label="สร้าง"><Plus size={18} />สร้าง</a>
         {catalog.me
           ? <button className="btn small signout" aria-label="ออกจากระบบ" title={catalog.me.name} onClick={async () => { await client.signOut(); await reload(); say('ออกจากระบบแล้ว'); }}><LogOut size={18} aria-hidden="true" />ออกจากระบบ</button>
           : <button className="btn small main" onClick={client.signIn}>เข้าสู่ระบบ</button>}
@@ -145,17 +174,17 @@ export default function App() {
         <button aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={18} aria-hidden="true" />มืด</button>
       </aside>
       <main id="main" tabIndex={-1}>
-        {browse ? <Browse key={searching ? 'search' : page} query={query} setQuery={setQueryNow} types={!searching && page === 'skills' ? SKILLS : undefined}
-            category={searching ? '' : catSlug} title={page === 'skills' ? 'Skills' : catSlug ? categoryOf(catSlug).name : 'สำรวจทั้งหมด'} />
+        {browse ? <Browse key={searching ? 'search' : page} query={query ?? ''} setQuery={search} types={page === 'skills' ? SKILLS : undefined}
+            category={catSlug} title={page === 'skills' ? 'Skills' : catSlug ? categoryOf(catSlug).name : 'สำรวจทั้งหมด'} />
           : page === 'workforce' ? <Workforce />
           : page === 'mine' ? <Mine />
           : page === 'insights' ? <Insights />
           : page === 'create' || editId ? <Editor key={page} id={editId} />
-          : <Home setQuery={setQuery} />}
+          : <Home search={q => { search(q); toResults(); }} />}
       </main>
-      <footer>Prompt Hub พัฒนาต่อจาก Your Prompt Library{client.demo && ' (ตัวทดลอง ข้อมูลที่เพิ่มอยู่ในเบราว์เซอร์นี้เท่านั้น)'}</footer>
+      <footer>Prompt Hub พัฒนาต่อจาก Your Prompt Library{client.demo && ' (ตัวทดลอง ข้อมูลที่เพิ่มอยู่ในเบราว์เซอร์นี้เท่านั้น)'} <a href="#insights">สถิติการใช้งาน</a></footer>
 
-      {itemId && <Detail id={itemId} onClose={() => { location.hash = page; }} />}
+      {itemId && <Detail id={itemId} onClose={closeItem} />}
       {why && (
         <SignIn why={why} onClose={() => setWhy('')} onSignIn={() => { setWhy(''); client.signIn(); }} demo={client.demo} />
       )}

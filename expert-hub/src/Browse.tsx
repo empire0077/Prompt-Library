@@ -1,11 +1,13 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, JOBS, PLATFORMS } from '../shared/categories';
 import { popularity, search, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import { ITEM_TYPES, type ItemType } from '../shared/types';
 import { call } from './client';
 import { useHub } from './hub';
 import { Grid } from './Rail';
+
+const BATCH = 24;
 
 export default function Browse({ query, setQuery, title, types = ITEM_TYPES, category: startCategory = '' }: {
   query: string; setQuery(q: string): void; title: string; types?: ItemType[]; category?: string;
@@ -42,6 +44,12 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
     for (const i of matched) for (const t of new Set(i.tags.map(t => t.toLowerCase()))) count.set(t, (count.get(t) ?? 0) + 1);
     return [...count].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t]) => t);
   }, [matched]);
+
+  const [limit, setLimit] = useState(BATCH);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => setLimit(BATCH), [query, category, job, platform, tag, saved, type, sort]);
+  // The first of the added cards takes the focus, so keyboard users carry on from there.
+  useEffect(() => { if (limit > BATCH) list.current?.querySelectorAll<HTMLElement>('.card > a')[limit - BATCH]?.focus({ preventScroll: true }); }, [limit]);
 
   // Searches that find nothing show what is missing from the library.
   useEffect(() => {
@@ -93,7 +101,12 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
           {tags.map(t => <button key={t} className={`chip ${tag === t ? 'on' : ''}`} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)}>{t}</button>)}
         </div>
       )}
-      {shown.length ? <Grid items={shown} /> : (
+      {shown.length ? (
+        <div ref={list}>
+          <Grid items={shown.slice(0, limit)} />
+          {shown.length > limit && <p className="more"><button className="btn" onClick={() => setLimit(limit + BATCH)}>แสดงเพิ่มอีก {Math.min(BATCH, shown.length - limit)} รายการ</button></p>}
+        </div>
+      ) : (
         <div className="empty">
           <h2>ยังไม่มีรายการที่ตรงกับเงื่อนไขนี้</h2>
           <p>ลองใช้คำที่สั้นลง หรือล้างตัวกรอง ถ้ายังไม่เจอ สร้างขึ้นเองได้จากคำถาม 5 ข้อ</p>

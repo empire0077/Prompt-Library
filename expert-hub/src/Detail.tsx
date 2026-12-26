@@ -148,10 +148,10 @@ function Guide({ item, content }: { item: Item; content: Content }) {
   return (
     <section className="guide" aria-label="ก่อนเริ่มใช้">
       <dl>
-        <div><dt>{TYPE_NAMES[item.type]} คืออะไร</dt><dd>{TYPE_ABOUT[item.type]}</dd></div>
+        <div><dt>{TYPE_NAMES[item.type]} คืออะไร</dt><dd>{item.type === 'prompt' && fields.length ? 'คำสั่งสำเร็จรูปที่มีช่องให้เติมข้อมูลของคุณ' : TYPE_ABOUT[item.type]}</dd></div>
         {who.length > 0 && <div><dt>เหมาะกับ</dt><dd>{who.join(', ')}</dd></div>}
         <div><dt>ต้องเตรียม</dt><dd>{fields.length ? fields.slice(0, 4).join(', ') + (fields.length > 4 ? ` และอีก ${fields.length - 4} ช่อง` : '') : 'ไม่มีช่องให้เติม แนบข้อมูลของคุณต่อใน AI ได้เลย'}</dd></div>
-        <div><dt>สิ่งที่ได้</dt><dd>{last || (item.hasSample ? 'กดดู "ตัวอย่างผลลัพธ์" ด้านล่าง' : 'เจ้าของยังไม่ได้ใส่ตัวอย่างผลลัพธ์')}</dd></div>
+        {(last || item.hasSample) && <div><dt>สิ่งที่ได้</dt><dd>{last || 'กดดู "ตัวอย่างผลลัพธ์" ด้านล่าง'}</dd></div>}
       </dl>
       <p><TriangleAlert size={18} aria-hidden="true" />{cautionFor(item.category)}{!item.verified && ' รายการนี้ยังไม่มีผู้ดูแลรับรอง'}</p>
     </section>
