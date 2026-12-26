@@ -58,19 +58,20 @@ test('prepared samples reach only rows marked for it, and never replace the word
 
 for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', database] as const] : [])] as [string, () => Promise<Setup>][]) {
   describe(name, () => {
-    test('block kinds, required variables and usage notes are kept, and only where they belong', async () => {
+    test('required variables, starting values and usage notes are kept, and only where they belong', async () => {
       const { store, users } = await setup();
       const usage = { requires: ' Python ', setup: '', other: 'x' };
-      const variables = [{ name: 'a', required: true }, { name: 'b', required: 'yes' }];
+      const variables = [{ name: 'a', required: true, value: 'หนึ่ง\nสอง\n' }, { name: 'b', required: 'yes' }];
       const saved = async (type: string, blocks: object[]) => {
         const made = await handleApi(store, users.ann, { method: 'POST', path: 'items', body: input({ type, content: { blocks, variables, usage } }) });
         return ((await handleApi(store, users.ann, { method: 'GET', path: `items/${(made.body as any).id}` })).body as any).content;
       };
-      const prompt = await saved('prompt', [{ name: 'r', text: 'x', kind: 'system' }, { name: 'u', text: 'y', kind: 'other' }]);
-      assert.deepEqual(prompt.blocks, [{ name: 'r', text: 'x', kind: 'system' }, { name: 'u', text: 'y' }]);
+      const prompt = await saved('prompt', [{ name: 'r', text: 'x', kind: 'system' }]);
+      assert.deepEqual(prompt.blocks, [{ name: 'r', text: 'x' }]);
+      assert.equal(prompt.variables[0].value, 'หนึ่ง\nสอง');
       assert.deepEqual(prompt.variables.map((v: any) => v.required), [true, undefined]);
       assert.equal(prompt.usage, undefined);
-      const json = await saved('json', [{ name: 'JSON', text: '{"a":1}', kind: 'system' }]);
+      const json = await saved('json', [{ name: 'JSON', text: '{"a":1}' }]);
       assert.deepEqual(json.usage, { requires: 'Python' });
       assert.deepEqual(json.blocks, [{ name: 'JSON', text: '{"a":1}' }]);
     });

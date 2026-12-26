@@ -1,9 +1,7 @@
 export type ItemType = 'prompt' | 'skill' | 'agent' | 'workflow' | 'team' | 'json';
 export const ITEM_TYPES: ItemType[] = ['prompt', 'skill', 'agent', 'workflow', 'team', 'json'];
 
-/** Where a part of a prompt goes in tools that keep the two apart: standing rules, or the task itself. */
-export type BlockKind = 'system' | 'user';
-export interface Block { name: string; text: string; kind?: BlockKind }
+export interface Block { name: string; text: string }
 /** In a prompt, a {name} to fill in. In a skill or JSON, a text in the file that each user swaps for their own. */
 export interface Variable {
   name: string;

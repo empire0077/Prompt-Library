@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bracketsToSlots, compile, emptyContent, fieldsOf, isSlotName, placeholdersIn, renameField, shapeOf, skillExtras, skillMeta, skillProblem } from '../shared/content';
+import { bracketsToSlots, compile, declared, emptyContent, fieldsOf, isSlotName, joined, oddSlots, placeholdersIn, renameField, SAMPLE, shapeOf, skillExtras, skillMeta, skillProblem } from '../shared/content';
+import type { Content, Variable } from '../shared/types';
 import { generate } from '../shared/generate';
 import { MemoryStore } from '../shared/memoryStore';
 import { checksFor, scoreOf } from '../shared/quality';
@@ -178,4 +179,36 @@ test('what a skill file says about itself is read, and broken names are pointed 
   assert.deepEqual(skillExtras(md), { requires: 'Requires Python 3.12+', license: 'MIT', tools: '', version: '1.2' });
   assert.equal(skillProblem(md), null);
   for (const bad of ['Csv', 'a--b', '-a', 'ชื่อ']) assert.match(skillProblem(md.replace('csv-check', bad))!, /a-z/);
+});
+
+const prompt = (text: string, variables: Variable[] = []): Content => ({ ...emptyContent(), blocks: [{ name: '', text }], variables });
+
+test('{{name}} is a blank like {name}, and JSON around a blank keeps its braces', () => {
+  const content = prompt('สรุป {{เอกสาร}} ให้ {{ ผู้อ่าน }} เป็น {"a": {ค่า}}');
+  assert.deepEqual(fieldsOf('prompt', content).map(f => f.name), ['เอกสาร', 'ผู้อ่าน', 'ค่า']);
+  assert.equal(compile('prompt', '', content, { เอกสาร: 'TOR', ค่า: '1' }), 'สรุป TOR ให้ {ผู้อ่าน} เป็น {"a": 1}');
+  assert.equal(renameField(content, 'เอกสาร', 'ไฟล์').blocks[0].text, 'สรุป {ไฟล์} ให้ {{ ผู้อ่าน }} เป็น {"a": {ค่า}}');
+  assert.equal(compile('json', '', prompt('{{ $json.name }} {{a}}')), '{{ $json.name }} {{a}}');
+});
+
+test('names that do not work are pointed out, code is not', () => {
+  assert.deepEqual(oddSlots('{1ปี} {ผู้อ่าน:ผู้บริหาร} {{2x}} {ดี} {{ดี}}').map(o => o.slot), ['{1ปี}', '{ผู้อ่าน:ผู้บริหาร}', '{2x}']);
+  assert.match(oddSlots('{1ปี}')[0].why, /ตัวเลข/);
+  assert.match(oddSlots('{ก:ข}')[0].why, /:/);
+  assert.deepEqual(oddSlots('{"a": 1} { return x; } x{2} \\frac{1}{2} {}'), []);
+});
+
+test('typed blanks are required, saved ones stay as they were, and the sample leaves with its blank', () => {
+  assert.deepEqual(declared('prompt', prompt('{ก} {ข}', [SAMPLE, { name: 'ก' }]), []).variables, [{ name: 'ก' }, { name: 'ข', required: true }]);
+  assert.deepEqual(declared('prompt', prompt('{ก}'), ['ก']).variables, [{ name: 'ก' }]);
+  assert.deepEqual(declared('prompt', prompt('{input_text}', [SAMPLE])).variables, [SAMPLE]);
+  const own = { ...SAMPLE, label: 'ของฉัน' };
+  assert.deepEqual(declared('prompt', prompt('x', [own])).variables, [own]);
+});
+
+test('a prompt saved in parts is copied the same after it moves into one box', () => {
+  const blocks = [{ name: 'Role', text: 'คุณคือ {ใคร}\n' }, { name: '', text: 'ทำงาน' }, { name: 'ว่าง', text: ' ' }];
+  const parts = { ...emptyContent(), blocks: blocks.slice(0, 2) };
+  assert.equal(compile('prompt', '', { ...parts, blocks: joined(blocks) }), compile('prompt', '', parts));
+  assert.deepEqual(joined([blocks[2]]), [blocks[2]]);
 });

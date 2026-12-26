@@ -1,4 +1,4 @@
-import { BadgeCheck, Check, Copy, Download, ExternalLink, FolderPlus, Heart, Link2, Pencil, Star, Trash2, TriangleAlert, User as Person, X } from 'lucide-react';
+import { BadgeCheck, Check, Copy, Download, ExternalLink, FolderPlus, Heart, Link2, Pencil, RotateCcw, Star, Trash2, TriangleAlert, Undo2, User as Person, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { categoryOf, cautionFor, jobsFor, PLATFORMS } from '../shared/categories';
 import { fromBase64 } from '../shared/files';
@@ -177,8 +177,12 @@ function Guide({ item, content, flow }: { item: Item; content: Content; flow: Fl
 function Use({ item, content, sample, risks, flow }: { item: Item; content: Content; sample: string; risks: Risk[]; flow: Flow | null }) {
   const hub = useHub();
   const fields = useMemo(() => fieldsOf(item.type, content), [item.type, content]);
-  const [values, setValues] = useState<Record<string, string>>(() => { const kept = filled(item.id); return Object.fromEntries(fields.map(f => [f.name, kept[f.name] ?? f.value ?? ''])); });
-  const type = (name: string, value: string) => { const next = { ...values, [name]: value }; setValues(next); keepFilled(item.id, next); };
+  const starting = (kept: Record<string, string> = {}) => Object.fromEntries(fields.map(f => [f.name, kept[f.name] ?? f.value ?? '']));
+  const [values, setValues] = useState<Record<string, string>>(() => starting(filled(item.id)));
+  const [last, setLast] = useState<Record<string, string> | null>(null); // the job before this one, until a new one is typed
+  const put = (next: Record<string, string>, before: typeof last = null) => { setValues(next); setLast(before); keepFilled(item.id, next); };
+  const type = (name: string, value: string) => put({ ...values, [name]: value });
+  const changed = fields.some(f => values[f.name] !== (f.value ?? ''));
   const [view, setView] = useState<'text' | 'sample'>('text');
   const picture = useMemo(() => samplePicture(item.title, sample), [item.title, sample]);
   const [asText, setAsText] = useState(false);
@@ -231,10 +235,6 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
       <span>{copied === 'all' ? 'คัดลอกแล้ว' : isSkill ? 'คัดลอก skill' : isJson ? 'คัดลอก JSON' : item.type === 'prompt' ? 'คัดลอก prompt' : 'คัดลอกทั้งชุด'}{blanks.length > 0 && <small> ยังว่าง {blanks.length} ช่อง</small>}</span>
     </button>
   );
-  // Tools with a box of their own for system instructions take the two halves apart.
-  const side = (kind: 'system' | 'user') => compile(item.type, item.title, { ...content, blocks: content.blocks.filter(b => b.kind === kind) }, values);
-  const sides = content.blocks.some(b => b.kind === 'system') && content.blocks.some(b => b.kind === 'user') && content.blocks.every(b => b.kind)
-    ? [['system', 'เฉพาะ System', side('system')], ['user', 'เฉพาะ User', side('user')]] as const : null;
   const platforms = PLATFORMS.filter(p => item.platforms.includes(p.id));
 
   return (
@@ -271,7 +271,9 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
       <div className={`composer ${fields.length ? '' : 'wide'} ${view === 'sample' && picture ? 'pictured' : ''}`}>
         {fields.length > 0 && (
           <div className="fields">
-            <h2>{code ? 'เปลี่ยนเป็นค่าของคุณ' : 'เติมข้อมูลของคุณ'}</h2>
+            <div className="part-head"><h2>{code ? 'เปลี่ยนเป็นค่าของคุณ' : 'เติมข้อมูลของคุณ'}</h2>
+              {(changed || last) && <button type="button" className="btn small" onClick={() => (last ? put(last) : put(starting(), values))}>{last ? <Undo2 size={16} aria-hidden="true" /> : <RotateCcw size={16} aria-hidden="true" />}{last ? 'เอาค่าเดิมกลับมา' : 'เริ่มงานใหม่'}</button>}</div>
+            <p className="sr" role="status">{last && 'ล้างทุกช่องกลับเป็นค่าเริ่มต้นแล้ว'}</p>
             {code && <p className="note">ระบบแทนค่าในไฟล์ให้ก่อนคัดลอกหรือดาวน์โหลด ค่าอยู่ในเบราว์เซอร์นี้เท่านั้น อย่าใส่รหัสผ่านหรือ API key</p>}
             {fields.map((f, i) => (
               <label key={f.name} htmlFor={`v-${i}`}>
@@ -296,7 +298,6 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
               <button className="btn" disabled={packing} onClick={save}><Download size={18} />ดาวน์โหลด {isSkill ? '.zip' : isJson ? '.json' : '.md'}</button>
             )}
           </div>
-          {sides && view === 'text' && <div className="row sides"><span>คัดลอกแยก</span>{sides.map(([kind, name, body]) => <button key={kind} type="button" className="btn small" onClick={() => copy(kind, body)}>{copied === kind ? <Check size={16} /> : <Copy size={16} />}{copied === kind ? 'คัดลอกแล้ว' : name}</button>)}</div>}
           {view === 'text' ? <pre tabIndex={0} className={isJson ? 'code' : undefined}>{isJson ? text.slice(0, SHOWN) : <Marked text={text} blanks={code ? [] : blanks} />}</pre>
             : picture && !asText
               ? <div className={`shot ${picture.artwork ? 'artwork' : ''}`} tabIndex={0} role="region" aria-label="ภาพตัวอย่างผลลัพธ์ เลื่อนดูได้"><img src={picture.src} width={picture.width} height={picture.height} alt="ภาพผลลัพธ์ฉบับเต็ม อ่านเนื้อหาเดียวกันได้ที่ปุ่มอ่านแบบข้อความ" /></div>

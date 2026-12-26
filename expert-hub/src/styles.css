@@ -414,6 +414,9 @@ pre { margin: 0; font: inherit; font-size: var(--t-s); white-space: pre-wrap; ov
 .variable .row { flex-wrap: nowrap; align-items: end; } .variable .row label { flex: 1; }
 .variable .check, .variable .missing { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .missing { color: var(--star); }
+.editor .variable textarea { min-height: 46px; }
+.variable summary { display: list-item; min-height: 44px; padding: 10px 0; cursor: pointer; } .variable .extra { display: grid; gap: 10px; }
+.fields .part-head { margin: 0; } .fields .part-head .btn { margin-block: -8px; }
 .usage summary { min-height: 44px; display: list-item; padding: 9px 0; cursor: pointer; font-weight: 600; }
 body:has(.save-bar) .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 /* Saving stays in reach however long the form gets. */
@@ -433,7 +436,6 @@ body:has(.save-bar) .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 .editor fieldset .row { flex-wrap: nowrap; align-items: end; }
 .editor .row label { flex: 1 1 0; min-width: 0; } .editor .row .who { flex: none; }
 .editor fieldset select { width: auto; flex: none; }
-.sides { font-size: var(--t-s); color: var(--soft); }
 .before { display: grid; gap: 10px; margin: 12px 0 0; } .before > div { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 2px 16px; } .before dt { color: var(--soft); } .before dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .code { font-family: ui-monospace, var(--font); font-size: var(--t-s); }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }

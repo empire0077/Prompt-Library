@@ -1,14 +1,14 @@
 import { Plus, Trash2, Upload } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CATEGORIES, PLATFORMS } from '../shared/categories';
-import { bracketsToSlots, emptyContent, isCode, renameField, skillExtras, skillMeta, skillProblem, tagProblem, unnamed } from '../shared/content';
+import { bracketsToSlots, declared, emptyContent, fieldsOf, isCode, joined, oddSlots, renameField, SAMPLE, skillExtras, skillMeta, skillProblem, tagProblem, unnamed } from '../shared/content';
 import { MAX_FILES, MAX_FILES_BYTES, MAX_JSON_TEXT, MAX_SKILL_TEXT, sizeText } from '../shared/files';
 import { readFlow, readJson } from '../shared/flow';
 import { generate, LIMITS, OUTPUTS, type Brief } from '../shared/generate';
 import { risksIn } from '../shared/risks';
 import { BLANK, secretsInJson, secretsInText, withoutSecrets, type Finding } from '../shared/secrets';
 import { TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
-import { ITEM_TYPES, type Approval, type Block, type BlockKind, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step, type Variable } from '../shared/types';
+import { ITEM_TYPES, type Approval, type Block, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step, type Variable } from '../shared/types';
 import { call, forget, getClient, keep, remember } from './client';
 import { TYPE_ICONS } from './Cover';
 import { Quality } from './Detail';
@@ -35,11 +35,21 @@ const starter = (type: ItemType): ItemInput => ({
     blocks: type === 'skill' ? [{ name: 'SKILL.md', text: SKILL_TEMPLATE }]
       : type === 'agent' ? [{ name: 'บทบาท', text: '' }, { name: 'วิธีทำงาน', text: '' }, { name: 'ข้อจำกัด', text: '' }]
       : type === 'json' ? [{ name: 'JSON', text: '' }]
-      : type === 'prompt' ? [{ name: 'บทบาท', kind: 'system', text: '' }, { name: 'งานที่ให้ทำ', kind: 'user', text: 'กรุณาวิเคราะห์ข้อความ: {input_text}' }] : [],
-    variables: type === 'prompt' ? [{ name: 'input_text', label: 'ข้อความเข้า', placeholder: 'เช่น บันทึกสรุปงาน...', required: true }] : [],
+      : type === 'prompt' ? [{ name: '', text: `กรุณาวิเคราะห์ข้อความ: {${SAMPLE.name}}` }] : [],
+    variables: type === 'prompt' ? [SAMPLE] : [],
     steps: type === 'workflow' || type === 'team' ? [blankStep(), blankStep(), { ...blankStep(), by: 'human' }] : [],
     roles: type === 'team' ? [blankRole(), blankRole()] : [],
   },
+});
+
+/** A prompt is written in one box. Older ones were saved in parts. */
+const inOneBox = <T extends { draft: ItemInput }>(work: T): T => (work.draft.type !== 'prompt' ? work
+  : { ...work, draft: { ...work.draft, content: { ...work.draft.content, blocks: joined(work.draft.content.blocks) } } });
+/** Moves the keyboard on once the page has changed, for when the button that was pressed is gone. */
+const focusOn = (id: string, at?: number) => setTimeout(() => {
+  const box = document.getElementById(id);
+  box?.focus();
+  if (at !== undefined && box instanceof HTMLTextAreaElement) box.setSelectionRange(at, at);
 });
 
 const blankBrief = (): Brief => ({ task: '', role: '', audience: '', source: '', output: '', limits: [LIMITS[0]] });
@@ -70,14 +80,15 @@ export default function Editor({ id }: { id: number | null }) {
   useEffect(() => {
     setDraft(null); setError(''); setTags(''); setBrief(blankBrief()); setAsking(false); setResumed(false); setOlder(null); setBadFile(''); setOpened('');
     if (!me) return;
-    const work = remember<Work | null>(key, null);
+    const draftKept = remember<Work | null>(key, null);
+    const work = draftKept && inOneBox(draftKept);
     if (id === null) {
       if (work) { start.current = { ...work, draft: starter(work.draft.type), tags: '', brief: blankBrief() }; open(work); setResumed(true); }
       return;
     }
     call<ItemDetail>('GET', `items/${id}`)
       .then(({ item, content, sample }) => {
-        start.current = { draft: { ...item, content, sample, note: '' }, tags: item.tags.join(', '), brief: blankBrief(), asking: false, version: item.version };
+        start.current = inOneBox({ draft: { ...item, content, sample, note: '' }, tags: item.tags.join(', '), brief: blankBrief(), asking: false, version: item.version });
         const current = work?.version === item.version;
         open(work && current ? work : start.current);
         setResumed(!!work && current);
@@ -123,15 +134,24 @@ export default function Editor({ id }: { id: number | null }) {
   };
   const setContent = (patch: Partial<Content>) => set({ content: { ...draft.content, ...patch } });
   const { blocks, steps, roles } = draft.content;
-  const parted = draft.type === 'prompt' || draft.type === 'agent';
+  const before = start.current?.draft.content;
+  const loose = id !== null && before ? fieldsOf(draft.type, before).filter(f => !before.variables.includes(f)).map(f => f.name) : [];
+  const whole = declared(draft.type, draft.content, loose);
   const setVariable = (name: string, patch: Partial<Variable>) => {
     const all = draft.content.variables;
-    setContent({ variables: all.some(v => v.name === name) ? all.map(v => (v.name === name ? { ...v, ...patch } : v)) : [...all, { name, ...patch }] });
+    setContent({ variables: all.some(v => v.name === name) ? all.map(v => (v.name === name ? { ...v, ...patch } : v)) : [...all, { ...whole.variables.find(v => v.name === name), name, ...patch }] });
   };
   const removeVariable = async (name: string, times: number) => {
     const code = isCode(draft.type);
     if (times && !code && !await hub.confirm({ title: `ลบตัวแปร ${name}?`, note: `{${name}} ในคำสั่งจะกลายเป็นคำธรรมดา`, yes: 'ลบตัวแปร', mild: true })) return;
     set({ content: code ? { ...draft.content, variables: draft.content.variables.filter(v => v.name !== name) } : renameField(draft.content, name, null) });
+    focusOn('add-variable');
+  };
+  /** What has text in it is not thrown away at a touch. */
+  const drop = async (what: string, texts: string[], next: string, remove: () => void) => {
+    if (texts.some(t => t.trim()) && !await hub.confirm({ title: `ลบ${what}?`, note: 'ข้อความในส่วนนี้จะหายไป', yes: 'ลบ' })) return;
+    remove();
+    focusOn(next);
   };
   /** Puts a blank where the person was last writing, or at the end of the last part. */
   const insert = (name: string) => {
@@ -139,6 +159,12 @@ export default function Editor({ id }: { id: number | null }) {
     const put = (text: string, at = text.length) => `${text.slice(0, at)}{${name}}${text.slice(at)}`;
     const on = <T,>(all: T[], key: keyof T, i: number, at?: number) => all.map((x, k) => (k === i ? { ...x, [key]: put(String(x[key] ?? ''), at) } : x));
     const at = spot.current?.at;
+    const goBack = (box: string, text: string, from = text.length) => focusOn(box, from + name.length + 2);
+    if (list === 'btext' && blocks[+n]) goBack(`btext-${n}`, blocks[+n].text, at);
+    else if (list === 'sprompt' && steps[+n]) goBack(`sprompt-${n}`, steps[+n].prompt, at);
+    else if (list === 'rprompt' && roles[+n]) goBack(`rprompt-${n}`, roles[+n].prompt, at);
+    else if (blocks.length) goBack(`btext-${blocks.length - 1}`, blocks.at(-1)!.text);
+    else goBack('sprompt-0', steps[0]?.prompt ?? '');
     if (list === 'btext' && blocks[+n]) return setContent({ blocks: on(blocks, 'text', +n, at) });
     if (list === 'sprompt' && steps[+n]) return setContent({ steps: on(steps, 'prompt', +n, at) });
     if (list === 'rprompt' && roles[+n]) return setContent({ roles: on(roles, 'prompt', +n, at) });
@@ -152,6 +178,8 @@ export default function Editor({ id }: { id: number | null }) {
     setProblem(found);
     if (found) return document.getElementById(found.field)?.focus();
     if (badTags) return document.getElementById('tags')?.focus();
+    const badName = document.querySelector<HTMLInputElement>('.variable input[aria-invalid]');
+    if (badName) { setError('ยังมีชื่อตัวแปรที่ใช้ไม่ได้ แก้ก่อนบันทึก'); return badName.focus(); }
     const text = blocks[0]?.text ?? '';
     if (draft.type === 'json') {
       const read = readJson(text);
@@ -167,7 +195,7 @@ export default function Editor({ id }: { id: number | null }) {
     })) return document.getElementById('secrets')?.focus();
     setBusy(true); setError('');
     try {
-      const body = { ...draft, tags: tagList };
+      const body = { ...draft, content: whole, tags: tagList };
       const saved = await call<{ id: number; approval: Approval }>(id === null ? 'POST' : 'PUT', id === null ? 'items' : `items/${id}`, body);
       forget(key);
       await hub.reload();
@@ -251,7 +279,7 @@ export default function Editor({ id }: { id: number | null }) {
       {older && <p className="note resumed" role="status">มีร่างที่เขียนค้างไว้จากเวอร์ชัน {older.version} แต่รายการนี้ถูกแก้ไขหลังจากนั้น <button type="button" className="link" onClick={() => { open(older); setOlder(null); setResumed(true); }}>เปิดร่างเดิม</button></p>}
       {!kept && <p className="error" role="alert">เบราว์เซอร์นี้เก็บร่างให้ไม่ได้ กดบันทึกก่อนออกจากหน้านี้</p>}
       {asking ? (
-        <Interview brief={brief} setBrief={setBrief} onSkip={() => setAsking(false)} onDone={async b => { if (!await mayReplace()) return; set({ title: draft.title || b.task, content: { ...emptyContent(), blocks: generate(b) } }); setAsking(false); }} />
+        <Interview brief={brief} setBrief={setBrief} onSkip={() => { setAsking(false); focusOn('btext-0'); }} onDone={async b => { if (!await mayReplace()) return; set({ title: draft.title || b.task, content: { ...emptyContent(), blocks: joined(generate(b)) } }); setAsking(false); focusOn('btext-0'); }} />
       ) : (
         <form onSubmit={e => { e.preventDefault(); save(); }} onBlur={e => { const box = e.target as Element; if (box instanceof HTMLTextAreaElement) spot.current = { id: box.id, at: box.selectionStart }; }}>
             {!isCode(draft.type) && about}
@@ -270,13 +298,13 @@ export default function Editor({ id }: { id: number | null }) {
                 <fieldset key={i}><legend>บทบาทที่ {i + 1}</legend>
                   <div className="row"><label>ชื่อบทบาท<input {...nameProps(`role-${i}`)} maxLength={80} value={r.name} onChange={e => edit({ name: e.target.value })} /></label>
                     <label>หน้าที่<input id={`duty-${i}`} maxLength={400} value={r.duty} onChange={e => edit({ duty: e.target.value })} /></label>
-                    <Remove onClick={() => setContent({ roles: roles.filter((_, n) => n !== i) })} disabled={roles.length < 2} /></div>
+                    <Remove onClick={() => drop(`บทบาทที่ ${i + 1}`, [r.name, r.duty, r.prompt], 'add-role', () => setContent({ roles: roles.filter((_, n) => n !== i) }))} disabled={roles.length < 2} /></div>
                   {nameProblem(`role-${i}`)}
-                  <label>คำสั่งของบทบาทนี้<textarea id={`rprompt-${i}`} value={r.prompt} onChange={e => edit({ prompt: e.target.value })} /></label>
+                  <label>คำสั่งของบทบาทนี้<textarea id={`rprompt-${i}`} value={r.prompt} onChange={e => edit({ prompt: e.target.value })} /></label><Odd text={r.prompt} />
                 </fieldset>
               );
             })}
-            {draft.type === 'team' && roles.length < 10 && <Add onClick={() => setContent({ roles: [...roles, blankRole()] })}>เพิ่มบทบาท</Add>}
+            {draft.type === 'team' && roles.length < 10 && <Add id="add-role" onClick={() => setContent({ roles: [...roles, blankRole()] })}>เพิ่มบทบาท</Add>}
 
             {steps.length > 0 && <h2>ลำดับงาน</h2>}
             {steps.map((s, i) => {
@@ -285,26 +313,26 @@ export default function Editor({ id }: { id: number | null }) {
                 <fieldset key={i}><legend>ขั้นที่ {i + 1}</legend>
                   <div className="row"><label>ชื่อขั้นตอน<input {...nameProps(`step-${i}`)} maxLength={160} value={s.title} onChange={e => edit({ title: e.target.value })} /></label>
                     <label className="who">ใครทำ<select id={`by-${i}`} value={s.by} onChange={e => edit({ by: e.target.value as Step['by'] })}><option value="ai">AI ทำ</option><option value="human">คนตรวจ</option></select></label>
-                    <Remove onClick={() => setContent({ steps: steps.filter((_, n) => n !== i) })} disabled={steps.length < 2} /></div>
+                    <Remove onClick={() => drop(`ขั้นที่ ${i + 1}`, [s.title, s.prompt, s.output], 'add-step', () => setContent({ steps: steps.filter((_, n) => n !== i) }))} disabled={steps.length < 2} /></div>
                   {nameProblem(`step-${i}`)}
-                  <label>คำสั่งหรือสิ่งที่ต้องทำ<textarea id={`sprompt-${i}`} value={s.prompt} onChange={e => edit({ prompt: e.target.value })} /></label>
+                  <label>คำสั่งหรือสิ่งที่ต้องทำ<textarea id={`sprompt-${i}`} value={s.prompt} onChange={e => edit({ prompt: e.target.value })} /></label><Odd text={s.prompt} />
                   <label>ผลลัพธ์ของขั้นนี้<input id={`out-${i}`} maxLength={400} value={s.output} onChange={e => edit({ output: e.target.value })} /></label>
                 </fieldset>
               );
             })}
-            {(draft.type === 'workflow' || draft.type === 'team') && steps.length < 20 && <Add onClick={() => setContent({ steps: [...steps, blankStep()] })}>เพิ่มขั้นตอน</Add>}
+            {(draft.type === 'workflow' || draft.type === 'team') && steps.length < 20 && <Add id="add-step" onClick={() => setContent({ steps: [...steps, blankStep()] })}>เพิ่มขั้นตอน</Add>}
 
-            {!isCode(draft.type) && blocks.length > 0 && <div className="part-head"><h2>คำสั่ง</h2>{draft.type === 'prompt' && id === null && <button type="button" className="btn small" onClick={() => setAsking(true)}>ให้ช่วยเขียนจากคำถาม 5 ข้อ</button>}</div>}
+            {!isCode(draft.type) && blocks.length > 0 && <div className="part-head"><h2>คำสั่ง</h2>{draft.type === 'prompt' && id === null && <button type="button" className="btn small" onClick={() => { setAsking(true); focusOn('q-task'); }}>ให้ช่วยเขียนจากคำถาม 5 ข้อ</button>}</div>}
+            {draft.type === 'prompt' && <p className="note">เขียนบทบาทของ AI กติกา และงานที่ให้ทำรวมไว้ในช่องเดียว</p>}
             {blocks.map((b, i) => {
               const edit = (p: Partial<Block>) => setContent({ blocks: blocks.map((x, n) => (n === i ? { ...x, ...p } : x)) });
               return (
-                <fieldset key={i} className={b.kind}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : draft.type === 'json' ? 'ข้อความ JSON' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}{blocks.length === 1 && <small> (จำเป็น)</small>}</legend>
-                  {parted && <div className="row"><label className="who">ชนิด<select id={`bkind-${i}`} value={b.kind ?? ''} onChange={e => edit({ kind: (e.target.value || undefined) as BlockKind | undefined })}>
-                      {!b.kind && <option value="">ไม่ระบุ</option>}<option value="system">System (บทบาทและกติกา)</option><option value="user">User (งานที่ให้ทำ)</option></select></label>
-                    <label>ชื่อส่วน<input id={`bname-${i}`} maxLength={80} value={b.name} onChange={e => edit({ name: e.target.value })} /></label>
-                    <Remove disabled={blocks.length < 2} onClick={() => setContent({ blocks: blocks.filter((_, n) => n !== i) })} /></div>}
+                <fieldset key={i}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : draft.type === 'json' ? 'ข้อความ JSON' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}{blocks.length === 1 && <small> (จำเป็น)</small>}</legend>
+                  {draft.type === 'agent' && <div className="row"><label>ชื่อส่วน<input id={`bname-${i}`} maxLength={80} value={b.name} onChange={e => edit({ name: e.target.value })} /></label>
+                    <Remove disabled={blocks.length < 2} onClick={() => drop(b.name ? `ส่วน ${b.name}` : `ส่วนที่ ${i + 1}`, [b.text], 'add-part', () => setContent({ blocks: blocks.filter((_, n) => n !== i) }))} /></div>}
                   <textarea id={`btext-${i}`} className={`${blocks.length > 1 ? '' : 'long-text'} ${draft.type === 'skill' || draft.type === 'json' ? 'code' : ''}`} aria-label={blocks.length > 1 ? `เนื้อหาส่วน ${b.name || i + 1}` : 'เนื้อหา'} spellCheck={draft.type !== 'json'}
-                    placeholder={draft.type === 'json' ? 'วาง JSON ที่นี่' : b.kind === 'system' ? 'เช่น คุณคือผู้เชี่ยวชาญ...' : 'ใส่ {ชื่อตัวแปร} ตรงที่อยากให้ผู้ใช้เติมเอง'} value={b.text} onChange={e => edit({ text: e.target.value })} />
+                    placeholder={draft.type === 'json' ? 'วาง JSON ที่นี่' : 'ใส่ {ชื่อตัวแปร} ตรงที่อยากให้ผู้ใช้เติมเอง'} value={b.text} onChange={e => edit({ text: e.target.value })} />
+                  {!isCode(draft.type) && <Odd text={b.text} />}
                 </fieldset>
               );
             })}
@@ -315,13 +343,13 @@ export default function Editor({ id }: { id: number | null }) {
             )}
             {draft.type !== 'skill' && draft.type !== 'json' && <Warned type={draft.type} content={draft.content} waits={hub.catalog.me.role !== 'admin'} />}
             {(draft.type === 'skill' || draft.type === 'json') && <Checked type={draft.type} content={draft.content} saved={id !== null} waits={hub.catalog.me.role !== 'admin'} onText={text => setContent({ blocks: [{ ...blocks[0], text }] })} />}
-            {(draft.type === 'prompt' || draft.type === 'agent') && (
+            {(draft.type === 'agent' || (draft.type === 'prompt' && blocks.some(b => bracketsToSlots(b.text) !== b.text))) && (
               <div className="row">
-                {blocks.length < 20 && <Add onClick={() => setContent({ blocks: [...blocks, { name: '', text: '', kind: 'user' }] })}>เพิ่มส่วน</Add>}
-                {blocks.some(b => bracketsToSlots(b.text) !== b.text) && <button type="button" className="btn small" onClick={() => setContent({ blocks: blocks.map(b => ({ ...b, text: bracketsToSlots(b.text) })) })}>เปลี่ยน [วงเล็บ] เป็นช่องให้เติม</button>}
+                {draft.type === 'agent' && blocks.length < 20 && <Add id="add-part" onClick={() => setContent({ blocks: [...blocks, { name: '', text: '' }] })}>เพิ่มส่วน</Add>}
+                {blocks.some(b => bracketsToSlots(b.text) !== b.text) && <button type="button" className="btn small" onClick={() => { setContent({ blocks: blocks.map(b => ({ ...b, text: bracketsToSlots(b.text) })) }); focusOn('btext-0'); }}>เปลี่ยน [วงเล็บ] เป็นช่องให้เติม</button>}
               </div>
             )}
-            <Variables type={draft.type} content={draft.content} onSet={setVariable} onInsert={insert} onRemove={removeVariable}
+            <Variables type={draft.type} content={whole} saved={draft.content.variables} onSet={setVariable} onInsert={insert} onRemove={removeVariable}
               onRename={(from, to) => (isCode(draft.type) ? setVariable(from, { name: to }) : set({ content: renameField(draft.content, from, to) }))}
               onAdd={name => setContent({ variables: [...draft.content.variables, { name, label: '', placeholder: '', required: true }] })} />
             {isCode(draft.type) && about}
@@ -341,7 +369,12 @@ export default function Editor({ id }: { id: number | null }) {
   );
 }
 
-const Add = ({ onClick, children }: { onClick(): void; children: ReactNode }) => <button type="button" className="btn small" onClick={onClick}><Plus size={16} />{children}</button>;
+/** Blanks that were meant but would be copied as they stand. */
+const Odd = ({ text }: { text: string }) => {
+  const odd = useMemo(() => oddSlots(text), [text]);
+  return <div role="status">{odd.slice(0, 3).map(({ slot, why }) => <p key={slot} className="note missing"><mark>{slot}</mark> ยังไม่เป็นตัวแปร {why}</p>)}</div>;
+};
+const Add = ({ id, onClick, children }: { id: string; onClick(): void; children: ReactNode }) => <button type="button" id={id} className="btn small" onClick={onClick}><Plus size={16} />{children}</button>;
 const Remove = ({ onClick, disabled }: { onClick(): void; disabled?: boolean }) => <button type="button" className="icon" aria-label="ลบส่วนนี้" disabled={disabled} onClick={onClick}><Trash2 size={18} /></button>;
 
 /** What the page can tell about a skill or a workflow while it is being written. */

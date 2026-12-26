@@ -1,8 +1,11 @@
-import type { Content, ItemType, Variable } from './types';
+import type { Block, Content, ItemType, Variable } from './types';
 
 export const emptyContent = (): Content => ({ blocks: [], variables: [], steps: [], roles: [] });
 
-const SLOT = /\{([A-Za-z_\u0e00-\u0e7f][\w\u0e00-\u0e7f ./-]{0,60})\}/g;
+const NAME = '[A-Za-z_\\u0e00-\\u0e7f][\\w\\u0e00-\\u0e7f ./-]{0,60}';
+/** {name}, or {{name}} as other tools write it. */
+const SLOT = new RegExp(`\\{\\{ ?(${NAME})\\}\\}|\\{(${NAME})\\}`, 'g');
+const nameIn = (m: ArrayLike<string>) => (m[1] ?? m[2]).trim();
 
 export function allText(content: Content): string {
   return [
@@ -27,7 +30,7 @@ export const placeholdersIn = (content: Content): string[] =>
 /** Blanks to fill in, in reading order. The text decides which exist; saved variables add labels. */
 export function fieldsOf(type: ItemType, content: Content): Variable[] {
   if (!hasBlanks(type)) return content.variables.filter(v => timesIn(type, content, v.name));
-  const names = new Set([...allText(content).matchAll(SLOT)].map(m => m[1]));
+  const names = new Set([...allText(content).matchAll(SLOT)].map(nameIn));
   return [...names].map(name => content.variables.find(v => v.name === name) ?? { name });
 }
 
@@ -50,15 +53,48 @@ export function tagProblem(tags: string[]): string | null {
 }
 
 export function fill(text: string, values: Record<string, string>): string {
-  return text.replace(SLOT, (slot, name) => values[name]?.trim() || slot);
+  return text.replace(SLOT, (...m) => values[nameIn(m)]?.trim() || `{${nameIn(m)}}`);
 }
 
 /** A name that works between braces. */
-export const isSlotName = (name: string): boolean => new RegExp(`^${SLOT.source}$`).test(`{${name}}`);
+export const isSlotName = (name: string): boolean => new RegExp(`^${NAME}$`).test(name);
+
+/** The blank that a new prompt starts with, to show how one works. */
+export const SAMPLE: Variable = { name: 'input_text', label: 'ข้อความเข้า', placeholder: 'เช่น บันทึกสรุปงาน...', required: true };
+
+/** The variables of a text that is being written. A blank typed in the text counts as required until the author says
+    otherwise, except those in `loose`, which were saved without a word about it. The sample goes once it is out of the text. */
+export function declared(type: ItemType, content: Content, loose: string[] = []): Content {
+  if (isCode(type)) return content;
+  const used = fieldsOf(type, content);
+  const known = content.variables.filter(v => used.includes(v) || JSON.stringify(v) !== JSON.stringify(SAMPLE));
+  return { ...content, variables: [...known, ...used.filter(v => !known.includes(v)).map(v => (loose.includes(v.name) ? v : { ...v, required: true }))] };
+}
+
+/** Texts in braces that look like blanks but have a name that does not work. Code and JSON in a prompt are left alone. */
+export function oddSlots(text: string): { slot: string; why: string }[] {
+  const odd = new Map<string, string>();
+  for (const [slot, inner] of text.replace(SLOT, '').matchAll(/\{([^{}\n]{1,120})\}/g)) {
+    if (!/[A-Za-z\u0e00-\u0e7f]/.test(inner) || /["'`;=<>\\$#]/.test(inner)) continue;
+    const signs = [...new Set(inner.match(/[^\w\u0e00-\u0e7f ./-]/g) ?? [])];
+    odd.set(slot, signs.length ? `ชื่อใช้ ${signs.join(' ')} ไม่ได้`
+      : /^\d/.test(inner) ? 'ชื่อต้องไม่ขึ้นต้นด้วยตัวเลข'
+      : inner.length > 61 ? 'ชื่อยาวเกิน 61 ตัวอักษร' : 'ชื่อต้องขึ้นต้นด้วยตัวอักษร');
+  }
+  return [...odd].map(([slot, why]) => ({ slot, why }));
+}
+
+/** Several named parts as one text, the way they are copied. */
+export function joined(blocks: Block[]): Block[] {
+  const written = blocks.filter(b => b.text.trim());
+  if (written.length < 2) return written.length ? written : blocks.slice(0, 1);
+  return [{ name: '', text: written.map(b => (b.name ? `# ${b.name}\n${b.text.trim()}` : b.text.trim())).join('\n\n') }];
+}
+
 
 /** Renames a blank everywhere, or with null turns it into ordinary words. */
 export function renameField(content: Content, from: string, to: string | null): Content {
-  const change = (text: string) => text.split(`{${from}}`).join(to === null ? from : `{${to}}`);
+  const change = (text: string) => text.replace(SLOT, (...m) => (nameIn(m) !== from ? m[0] : to === null ? from : `{${to}}`));
   return {
     ...content,
     blocks: content.blocks.map(b => ({ ...b, text: change(b.text) })),
@@ -79,7 +115,7 @@ function swap(type: ItemType, content: Content, values: Record<string, string>):
 
 /** "[หัวข้อ]" is the other common way to write a blank. */
 export const bracketsToSlots = (text: string): string =>
-  text.replace(/\[([A-Za-z_\u0e00-\u0e7f][\w\u0e00-\u0e7f ./-]{0,60})\](?!\()/g, '{$1}');
+  text.replace(new RegExp(`\\[(${NAME})\\](?!\\()`, 'g'), '{$1}');
 
 /** The text a person pastes into an AI tool. */
 export function compile(type: ItemType, title: string, content: Content, values: Record<string, string> = {}): string {
@@ -122,7 +158,7 @@ export function shapeOf(type: ItemType, content: Content): number[][] {
     if (hasBlanks(type)) {
       for (const m of line.matchAll(SLOT)) {
         push(m.index - last, false);
-        push(m[1].length, true);
+        push(nameIn(m).length, true);
         last = m.index + m[0].length;
       }
     }

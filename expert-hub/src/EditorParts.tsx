@@ -1,5 +1,5 @@
 import { Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fieldsOf, isCode, isSlotName, MAX_TAGS, placeholdersIn, timesIn } from '../shared/content';
 import type { Content, ItemType, Usage, Variable } from '../shared/types';
 import { MAIN_USAGE, usageFields } from '../shared/usage';
@@ -42,12 +42,15 @@ interface CardProps {
   /** How often it stands in the text. */
   times: number;
   taken(name: string): boolean;
+  /** New names in the text that this one may have been changed to there. */
+  moved: string[];
+  onMove(to: string): void;
   onRename(name: string): void;
   onChange(patch: Partial<Variable>): void;
   onInsert(): void;
   onRemove(): void;
 }
-function VariableCard({ n, type, variable: v, times, taken, onRename, onChange, onInsert, onRemove }: CardProps) {
+function VariableCard({ n, type, variable: v, times, taken, moved, onMove, onRename, onChange, onInsert, onRemove }: CardProps) {
   const code = isCode(type);
   const [name, setName] = useState(v.name);
   const [problem, setProblem] = useState('');
@@ -61,9 +64,14 @@ function VariableCard({ n, type, variable: v, times, taken, onRename, onChange, 
     if (!code && !isSlotName(next)) return setProblem('ใช้ตัวอักษรไทย อังกฤษ ตัวเลข หรือ _ โดยไม่ขึ้นต้นด้วยตัวเลข');
     setProblem(''); onRename(next);
   };
-  const field = (key: 'label' | 'placeholder' | 'value', label: string, hint: string, max: number) => (
+  const [wide] = useState(() => matchMedia('(min-width: 701px)').matches); // on phones a card shows the two things it cannot do without
+  const field = (key: 'label' | 'placeholder', label: string, hint: string, max: number) => (
     <label htmlFor={`v${key}-${n}`}>{label}<input id={`v${key}-${n}`} maxLength={max} placeholder={hint} value={v[key] ?? ''} onChange={e => onChange({ [key]: e.target.value })} /></label>
   );
+  const label = field('label', 'ป้ายที่ผู้ใช้เห็น', code ? 'เช่น รหัสตารางของคุณ' : 'เช่น เนื้อหาที่ต้องวิเคราะห์', 120);
+  const more = field('placeholder', 'คำใบ้', code ? 'เช่น ดูได้จากลิงก์ของตาราง' : 'เช่น บันทึกสรุปงาน...', 600);
+  const value = !code && <label htmlFor={`vvalue-${n}`}>ค่าเริ่มต้น<textarea id={`vvalue-${n}`} rows={1} maxLength={2000} placeholder="ใส่ถ้ามีค่าที่ใช้บ่อย ใส่ได้หลายบรรทัด" value={v.value ?? ''} onChange={e => onChange({ value: e.target.value })} /></label>;
+  const must = <label className="check"><input type="checkbox" checked={!!v.required} onChange={e => onChange({ required: e.target.checked })} />จำเป็นต้องกรอก</label>;
   return (
     <li className="variable">
       <div className="row">
@@ -75,15 +83,12 @@ function VariableCard({ n, type, variable: v, times, taken, onRename, onChange, 
       <div id={`vstate-${n}`} className="state">
         {problem ? <p className="error" role="alert">{problem}</p>
           : code ? v.name && <p className={times ? 'note' : 'note missing'}>{times ? `พบ ${times} แห่งในไฟล์` : 'ไม่พบข้อความนี้ในไฟล์ คัดลอกจากไฟล์มาวางให้ตรงทุกตัวอักษร'}</p>
-          : times ? <p className="note">ในคำสั่งเขียนว่า <mark>{`{${v.name}}`}</mark></p>
+          : times ? wide && <p className="note">ในคำสั่งเขียนว่า <mark>{`{${v.name}}`}</mark></p>
+          : moved.length ? <p className="note missing">เปลี่ยนชื่อจาก {v.name} เป็น {moved.length > 1 ? 'ชื่อไหน' : moved[0]} ใช่ไหม {moved.map(to => <button type="button" key={to} className="btn small" onClick={() => onMove(to)}>{moved.length > 1 ? `เป็น ${to}` : 'ใช่ ย้ายค่าที่ตั้งไว้มาด้วย'}</button>)}</p>
           : <p className="note missing">ยังไม่มีในคำสั่ง <button type="button" className="btn small" onClick={onInsert}>แทรก {`{${v.name}}`}</button></p>}
       </div>
-      <div className="pair">
-        {field('label', 'ป้ายที่ผู้ใช้เห็น', code ? 'เช่น รหัสตารางของคุณ' : 'เช่น เนื้อหาที่ต้องวิเคราะห์', 120)}
-        {field('placeholder', 'คำใบ้', code ? 'เช่น ดูได้จากลิงก์ของตาราง' : 'เช่น บันทึกสรุปงาน...', 600)}
-        {!code && field('value', 'ค่าเริ่มต้น', 'ใส่ถ้ามีค่าที่ใช้บ่อย', 2000)}
-      </div>
-      <label className="check"><input type="checkbox" checked={!!v.required} onChange={e => onChange({ required: e.target.checked })} />จำเป็นต้องกรอก</label>
+      {wide ? <><div className="pair">{label}{more}</div>{value}{must}</>
+        : <>{label}<details><summary>คำใบ้ {!code && 'ค่าเริ่มต้น '}และการบังคับกรอก</summary><div className="extra">{more}{value}{must}</div></details></>}
     </li>
   );
 }
@@ -91,13 +96,15 @@ function VariableCard({ n, type, variable: v, times, taken, onRename, onChange, 
 interface VariablesProps {
   type: ItemType;
   content: Content;
+  /** Those the author has set up or added, without the ones that only stand in the text. */
+  saved: Variable[];
   onSet(name: string, patch: Partial<Variable>): void;
   onRename(from: string, to: string): void;
   onAdd(name: string): void;
   onInsert(name: string): void;
   onRemove(name: string, times: number): void;
 }
-export function Variables({ type, content, onSet, onRename, onAdd, onInsert, onRemove }: VariablesProps) {
+export function Variables({ type, content, saved, onSet, onRename, onAdd, onInsert, onRemove }: VariablesProps) {
   const code = isCode(type);
   const used = code ? [] : fieldsOf(type, content);
   const cards = [...used, ...content.variables.filter(v => !used.some(u => u.name === v.name))];
@@ -105,6 +112,16 @@ export function Variables({ type, content, onSet, onRename, onAdd, onInsert, onR
   const found = code ? placeholdersIn(content).filter(p => !has(p)).slice(0, 8) : [];
   const [fresh, setFresh] = useState(-1);
   useEffect(() => { if (fresh >= 0) { const box = document.getElementById(`vname-${fresh}`) as HTMLInputElement | null; box?.focus(); box?.select(); setFresh(-1); } }, [fresh]);
+  // Which names stood next to each variable while it was last in the text: a name that came after it left may be its new one.
+  const beside = useRef(new Map<string, string[]>());
+  const names = used.map(u => u.name);
+  useEffect(() => { for (const name of names) beside.current.set(name, names); }, [names.join('\n')]);
+  const movedTo = (v: Variable) => {
+    const around = beside.current.get(v.name);
+    if (code || !around || names.includes(v.name) || !(v.label || v.help || v.placeholder || v.value || !v.required)) return [];
+    return names.filter(name => !around.includes(name) && !saved.some(s => s.name === name)).slice(0, 3);
+  };
+  const move = (v: Variable, to: string) => { onSet(v.name, { name: to }); setFresh(names.indexOf(to)); };
   const add = () => {
     let n = 1;
     while (has(`ตัวแปร_${n}`)) n++;
@@ -121,9 +138,9 @@ export function Variables({ type, content, onSet, onRename, onAdd, onInsert, onR
       {found.length > 0 && <div className="offered"><small>ข้อความในไฟล์ที่น่าจะต้องเปลี่ยน</small><div className="chips">{found.map(p => <button type="button" key={p} className="chip" onClick={() => { onAdd(p); setFresh(cards.length); }}><Plus size={15} aria-hidden="true" />{p}</button>)}</div></div>}
       {cards.length > 0 && <ol>{cards.map((v, i) => {
         const times = code ? timesIn(type, content, v.name) : Number(used.includes(v));
-        return <VariableCard key={i} n={i} type={type} variable={v} times={times} taken={has} onRename={to => onRename(v.name, to)} onChange={patch => onSet(v.name, patch)} onInsert={() => onInsert(v.name)} onRemove={() => onRemove(v.name, times)} />;
+        return <VariableCard key={i} n={i} type={type} variable={v} times={times} taken={has} moved={movedTo(v)} onMove={to => move(v, to)} onRename={to => onRename(v.name, to)} onChange={patch => onSet(v.name, patch)} onInsert={() => onInsert(v.name)} onRemove={() => onRemove(v.name, times)} />;
       })}</ol>}
-      {content.variables.length < 60 && <button type="button" className="btn small" onClick={add}><Plus size={16} />{code ? 'เพิ่มค่าที่ต้องเปลี่ยน' : 'เพิ่มตัวแปร'}</button>}
+      {content.variables.length < 60 && <button type="button" id="add-variable" className="btn small" onClick={add}><Plus size={16} />{code ? 'เพิ่มค่าที่ต้องเปลี่ยน' : 'เพิ่มตัวแปร'}</button>}
     </section>
   );
 }

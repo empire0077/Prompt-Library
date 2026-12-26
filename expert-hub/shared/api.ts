@@ -31,12 +31,11 @@ export function readInput(raw: any): ItemInput {
   const c = raw?.content ?? {};
   const usage: Usage = {};
   for (const { key } of usageFields(raw?.type)) { const said = long(c.usage?.[key], 2000).trim(); if (said) usage[key] = said; }
-  const parted = raw?.type === 'prompt' || raw?.type === 'agent';
   const all: Content = {
-    blocks: list(c.blocks, 20).map(b => ({ name: text(b.name, 80), text: long(b.text, raw?.type === 'json' ? MAX_JSON_TEXT : undefined), ...(parted && (b.kind === 'system' || b.kind === 'user') && { kind: b.kind }) })).filter(b => b.text.trim()),
+    blocks: list(c.blocks, 20).map(b => ({ name: text(b.name, 80), text: long(b.text, raw?.type === 'json' ? MAX_JSON_TEXT : undefined) })).filter(b => b.text.trim()),
     variables: list(c.variables, 60).map(v => ({
       name: text(v.name, isCode(raw?.type) ? 200 : 61), label: text(v.label, 120), help: text(v.help, 400),
-      placeholder: text(v.placeholder, 600), value: text(v.value, 2000),
+      placeholder: text(v.placeholder, 600), value: long(v.value, 2000).trim(),
       ...(v.required === true && { required: true }),
     })).filter(v => v.name),
     steps: list(c.steps, 20).map(s => ({
