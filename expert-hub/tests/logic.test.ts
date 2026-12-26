@@ -4,7 +4,7 @@ import { bracketsToSlots, compile, emptyContent, fieldsOf, shapeOf, skillMeta } 
 import { generate } from '../shared/generate';
 import { MemoryStore } from '../shared/memoryStore';
 import { checksFor, scoreOf } from '../shared/quality';
-import { benefit, recommend, search, shortTitle, similar } from '../shared/search';
+import { benefit, cardText, recommend, search, shortTitle, similar } from '../shared/search';
 import { STARTERS } from '../shared/starters';
 
 const items = await MemoryStore.fromSeeds(STARTERS).listItems(null);
@@ -126,4 +126,12 @@ test('cards lead with what an item does, not with background', () => {
   assert.equal(benefit('ผู้ช่วยด้านงบประมาณ ช่วยจัดสรรงบ'), 'ช่วยจัดสรรงบ');
   assert.equal(benefit('AI จะช่วยวิเคราะห์ Funnel'), 'ช่วยวิเคราะห์ Funnel');
   assert.equal(benefit('แปลงบันทึกเป็นรายงาน'), 'แปลงบันทึกเป็นรายงาน');
+});
+
+test('a card uses the short text until the owner changes the description', () => {
+  const title = 'A/B Test Analysis';
+  const summary = 'A/B testing is a statistical method to compare two variants and determine which performs better, enabling data-driven optimization decisions.';
+  assert.match(cardText({ title, summary }), /^ช่วยดูผลทดสอบ 2 แบบ/);
+  assert.equal(cardText({ title, summary: 'เทียบสองแบบ' }), 'เทียบสองแบบ');
+  assert.equal(cardText({ title: 'ของใหม่', summary: 'ช่วยสรุปงาน' }), 'ช่วยสรุปงาน');
 });

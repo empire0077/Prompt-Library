@@ -1,6 +1,6 @@
 import { BadgeCheck, Banknote, BookOpen, ChartColumn, ClipboardList, Code, GraduationCap, Image, Lightbulb, Megaphone, MessagesSquare, Presentation, Sparkles, Target, UserRound, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { benefit, shortTitle, TYPE_NAMES } from '../shared/search';
+import { cardText, shortTitle, TYPE_NAMES } from '../shared/search';
 import type { Item } from '../shared/types';
 import { compact } from './hub';
 
@@ -21,7 +21,7 @@ function Row({ item, rank, detail }: { item: Item; rank?: number; detail?: strin
         <span className="tile"><Icon size={26} strokeWidth={1.75} aria-hidden="true" /></span>
         <span className="line-text">
           <b><span>{main}</span>{item.verified && <BadgeCheck size={15} aria-label="ผ่านการตรวจสอบ" className="verified" />}</b>
-          <span>{benefit(item.summary)}</span>
+          <span>{cardText(item)}</span>
           {detail && <small>{detail}</small>}
         </span>
         <span className="pill" aria-hidden="true">เปิด</span>

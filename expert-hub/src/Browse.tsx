@@ -81,7 +81,7 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
         </select>
         <select id="f-sort" aria-label="เรียงตาม" value={sort} onChange={e => setSort(e.target.value)}>
           <option value="best">ตรงที่สุด</option>
-          <option value="uses">ใช้มากที่สุด</option>
+          <option value="uses">ถูกนำไปใช้บ่อย</option>
           <option value="rating">คะแนนสูงสุด</option>
           <option value="new">ใหม่ล่าสุด</option>
         </select>

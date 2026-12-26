@@ -1,4 +1,5 @@
 import { categoryOf, JOBS } from './categories';
+import { BLURBS } from './blurbs';
 import type { Item, ItemType } from './types';
 
 /** Words that mean the same thing at work, in Thai and English. */
@@ -182,4 +183,10 @@ export function benefit(summary: string): string {
     ?? s.match(/(?:Prompt|พรอมต์)\s*นี้\s*(?:ถูก)?((?:ช่วย|ทำหน้าที่|ออกแบบมา).*)/i)
     ?? s.match(/^(?:ผู้ช่วย|ผู้เชี่ยวชาญ).*?(?:ที่|\s)(ช่วย.*)/);
   return (said ? said[1] : s.replace(/^(?:Prompt|พรอมต์)\s*(?=สำหรับ)/i, '')).trim();
+}
+
+/** What a card says about an item: the short text written for it, or else the useful part of its own description. */
+export function cardText({ title, summary }: { title: string; summary: string }): string {
+  const [length, text] = BLURBS[title] ?? [];
+  return text && length === summary.replace(/\s+/g, ' ').trim().length ? text : benefit(summary);
 }

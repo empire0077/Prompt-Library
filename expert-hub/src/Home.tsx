@@ -79,7 +79,7 @@ export default function Home({ setQuery }: { setQuery(q: string): void }) {
       </section>
 
       {picks.length > 0 && <List title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'} items={picks} />}
-      {top.length > 0 && <List id="row-top" title="ใช้มากที่สุด" hint={<span>นับทุกครั้งที่คัดลอกหรือดาวน์โหลด รวมยอดจากเว็บเดิม</span>} items={top} ranked />}
+      {top.length > 0 && <List id="row-top" title="ถูกนำไปใช้บ่อย" hint={<span>ยอดสะสมจากการคัดลอกและดาวน์โหลด รวมเว็บเดิม</span>} items={top} ranked />}
       {skills.length > 0 && <List id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>} items={skills} />}
       {workers.length > 0 && <List id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>} items={workers} />}
       {open && (

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { categoryOf, cautionFor, jobsFor, PLATFORMS } from '../shared/categories';
 import { compile, fieldsOf, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
-import { similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
+import { cardText, similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import type { Content, Item, ItemDetail, Variable } from '../shared/types';
 import { call, download, getClient } from './client';
 import { CoverArt, TYPE_ICONS } from './Cover';
@@ -101,6 +101,8 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
       </header>
 
       <div className="body">
+        {/* A description with no Thai in it is introduced by its short Thai text. */}
+        {!/[ก-๙]/.test(item.summary) && cardText(item) !== item.summary && <p className="summary">{cardText(item)}</p>}
         <p className="summary">{item.summary}</p>
         <div className="actions">
           <button className={`btn ${faved ? 'on' : ''}`} aria-pressed={faved} onClick={() => hub.toggleFavorite(item)}><Heart size={18} fill={faved ? 'currentColor' : 'none'} />รายการโปรด</button>

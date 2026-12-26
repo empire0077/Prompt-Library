@@ -70,7 +70,7 @@ export function Insights() {
         </> : <p className="note">ยังไม่มีการใช้งานในช่วงนี้ กราฟจะขึ้นเมื่อมีคนกดคัดลอก</p>}
       </section>
       <section>
-        <h2>ใช้มากที่สุดตลอดมา</h2>
+        <h2>ถูกนำไปใช้บ่อย (ยอดสะสม)</h2>
         {data.top.length ? <ol className="hbars">{data.top.map(t => <li key={t.id}><a href={`#item-${t.id}`}>{byId.get(t.id)?.title}</a><span><i style={{ width: `${(t.uses / max) * 100}%` }} /></span><b>{t.uses.toLocaleString()}</b></li>)}</ol> : <p className="note">ยังไม่มีการใช้งาน</p>}
       </section>
       <section>
