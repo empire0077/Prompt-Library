@@ -3,6 +3,7 @@ import { qualityOf } from '../shared/quality';
 import { shapeOf } from '../shared/content';
 import { lastDays, type Seed } from '../shared/memoryStore';
 import type { Store } from '../shared/store';
+import samples from './samples.json';
 import type { Approval, Collection, Content, EventType, FileData, Insights, Item, ItemInput, User } from '../shared/types';
 
 type Sql = postgres.Sql;
@@ -88,19 +89,23 @@ export class PgStore implements Store {
     return rows.map(toItem);
   }
 
-  /** Imported rows arrive without a score or cover outline. */
+  /**
+   * Imported rows arrive without a score or cover outline, and without a sample. Setting quality to null on a row
+   * makes this run once more for it, which is how samples written later reach the items (texts in samples.json).
+   */
   private async fillDerived() {
     const rows = await this.sql`
-      select i.id, i.type, i.sample, v.content from expert_hub.items i
+      select i.id, i.type, i.title, i.sample, v.content from expert_hub.items i
       join expert_hub.item_versions v on v.item_id = i.id and v.version = i.version
       where i.quality is null`;
     if (!rows.length) return;
-    const done = rows.map(r => ({
-      id: Number(r.id), quality: qualityOf(r.type, r.content, r.sample), shape: shapeOf(r.type, r.content),
-    }));
+    const done = rows.map(r => {
+      const sample: string = r.sample || (samples as Record<string, string>)[r.title] || '';
+      return { id: Number(r.id), sample, quality: qualityOf(r.type, r.content, sample), shape: shapeOf(r.type, r.content) };
+    });
     await this.sql`
-      update expert_hub.items i set quality = d.quality, shape = d.shape
-      from jsonb_to_recordset(${this.sql.json(done)}) as d(id bigint, quality int, shape jsonb)
+      update expert_hub.items i set quality = d.quality, shape = d.shape, sample = d.sample
+      from jsonb_to_recordset(${this.sql.json(done)}) as d(id bigint, quality int, shape jsonb, sample text)
       where i.id = d.id and i.quality is null`;
   }
 

@@ -5,6 +5,7 @@ import { bracketsToSlots, compile, emptyContent, fieldsOf, shapeOf, skillMeta } 
 import { generate } from '../shared/generate';
 import { MemoryStore } from '../shared/memoryStore';
 import { checksFor, scoreOf } from '../shared/quality';
+import samples from '../server/samples.json';
 import { samplePicture } from '../shared/samplePictures';
 import { benefit, cardText, recommend, search, shortTitle, similar } from '../shared/search';
 import { STARTERS } from '../shared/starters';
@@ -146,6 +147,7 @@ test('a sample picture is shown only with the text it was made from', () => {
     assert.ok(existsSync(`public/samples/${name}.webp`), name);
     assert.equal(samplePicture(title, 'x'.repeat(Number(length)))?.src, `./samples/${name}.webp`);
     assert.equal(samplePicture(title, 'ข้อความใหม่ของเจ้าของ'), null);
+    assert.equal(samples[title as keyof typeof samples]?.length, Number(length), title);
   }
   assert.equal(samplePicture('ไม่มีภาพ', ''), null);
 });

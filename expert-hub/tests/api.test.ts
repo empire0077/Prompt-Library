@@ -6,6 +6,7 @@ import { MemoryStore } from '../shared/memoryStore';
 import { STARTERS } from '../shared/starters';
 import type { Store } from '../shared/store';
 import type { ItemDetail, User } from '../shared/types';
+import samples from '../server/samples.json';
 import { connect, PgStore } from '../server/pgStore';
 
 /** The same rules must hold on both stores. Set TEST_DATABASE_URL to a throwaway database to include Postgres. */
@@ -38,6 +39,21 @@ test('starter content is added once, even when two servers start together', { sk
   await Promise.all([pg.addStarters(STARTERS), pg.addStarters(STARTERS)]);
   await pg.addStarters(STARTERS);
   assert.equal((await pg.listItems(null)).length, STARTERS.length);
+});
+
+test('prepared samples reach only rows marked for it, and never replace the words of an owner', { skip: !url }, async () => {
+  const { store, users } = await database();
+  const title = 'สร้างตาราง Prompt Library ตามตำแหน่งงาน';
+  const content = { blocks: [{ name: '', text: 'ทดสอบ' }], variables: [], steps: [], roles: [] };
+  const add = async (sample: string) => Number(((await handleApi(store, users.ann, { method: 'POST', path: 'items', body: input({ title, sample, content }) })).body as any).id);
+  const [empty, own, unmarked] = [await add(''), await add('ตัวอย่างของเจ้าของเอง'), await add('')];
+  await sql!`update expert_hub.items set quality = null where id in (${empty}, ${own})`;
+  await store.listItems(null);
+  const sampleOf = async (id: number) => (await store.getItem(id))!.sample;
+  assert.equal(await sampleOf(empty), samples[title]);
+  assert.ok((await store.getItem(empty))!.item.quality > (await store.getItem(unmarked))!.item.quality);
+  assert.equal(await sampleOf(own), 'ตัวอย่างของเจ้าของเอง');
+  assert.equal(await sampleOf(unmarked), '');
 });
 
 for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', database] as const] : [])] as [string, () => Promise<Setup>][]) {
