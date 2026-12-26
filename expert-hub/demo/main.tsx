@@ -7,7 +7,6 @@ import App from '../src/App';
 import { keep, remember, useClient } from '../src/client';
 import '../src/styles.css';
 import { EXAMPLES } from './examples';
-import { showLooks } from './looks';
 
 /** The real API code, running in the page on a copy of the library. */
 const VERSION = 1;
@@ -50,6 +49,5 @@ async function start() {
     demo: true,
   });
   render();
-  showLooks();
 }
 start();

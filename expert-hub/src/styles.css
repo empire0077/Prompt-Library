@@ -524,5 +524,26 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .arrow { display: none; }
   .rail > header { flex-wrap: wrap; gap: 0 14px; }
 }
+/* Home page: every section is a band from edge to edge, in a light colour of its own that its icons share. */
+.home > :not(.hero) { margin: 0 calc(var(--gutter) * -1); padding: 52px var(--gutter) 56px; border: 0; background: var(--band); --raised: var(--on-band); --cover: var(--on-band); --hint: var(--soft); --line: var(--band-line); }
+.home > .list > header { gap: 4px 16px; }
+.home h2 { font-size: var(--t-xl); }
+.home > .list .lines { margin-top: 18px; }
+.home .stories-head { margin: 0 0 20px; }
+.home .chip:hover:not(.on) { background: var(--raised-hover); }
+.home .story { --raised: light-dark(#f0f0f1, #2f3644); --cover: var(--panel); --i-sky: var(--panel); }
+.home {
+  > :not(.hero) { --on-band: light-dark(#ffffff, color-mix(in srgb, #ffffff 9%, var(--band))); --band-line: color-mix(in srgb, var(--mark) 20%, var(--band)); }
+  > .stories-band { --band: light-dark(#fdeefb, #1c101d); --mark: var(--strong); }
+  > #row-picks { --band: light-dark(#fdf3d7, #1c170b); --mark: light-dark(#855400, #f3c969); }
+  > #row-top { --band: light-dark(#e4effd, #0c1828); --mark: light-dark(#1a5bb5, #93c2ff); }
+  > #row-skills { --band: light-dark(#e0f4e9, #0b1c16); --mark: light-dark(#17704a, #8fe3b4); }
+  > #row-workforce { --band: light-dark(#fdeadf, #20130c); --mark: light-dark(#a8430f, #ffb48c); }
+  > #row-cat { --band: light-dark(#eceef2, #12161f); --mark: var(--strong); }
+  > .list .tile { color: var(--mark); }
+  /* The large story is the strongest patch of the page. */
+  .lead-story { --i-sky: light-dark(#f8c6f1, #571a4d); --i-main: light-dark(#fde6fa, #70285f); --i-mid: light-dark(#e3bfdd, #8d6a86); --i-deep: light-dark(#6b4465, #2a0c25); --i-warm: light-dark(#cf07aa, #ef82e1); --soft: light-dark(#5a3a55, #f0cdea); --panel: light-dark(#ffffff, #3a1034); --raised: light-dark(#ffffff, #3a1034); }
+}
+@media (max-width: 760px) { .home > :not(.hero) { padding-block: 36px 38px; } }
 @media (prefers-reduced-motion: reduce) { *, html { transition: none !important; scroll-behavior: auto !important; } }
 @media (max-width: 379px) { .logo span { display: none; } .top nav { margin-left: -7px; gap: 0; } .top nav a { padding: 7px; font-size: var(--t-s); } }
