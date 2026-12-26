@@ -6,12 +6,12 @@ import type { Catalog, Item, ItemType } from '../shared/types';
 import { Approvals, held } from './Approval';
 import Browse from './Browse';
 import { Avatar } from './Avatar';
+import CategoryNav from './CategoryNav';
 import { call, forgetFilled, getClient, keep, remember } from './client';
 import Detail from './Detail';
 import Editor from './Editor';
 import Home from './Home';
 import { HubContext, type Hub, type Question } from './hub';
-import { CATEGORY_ICONS } from './List';
 import { Insights, Mine } from './Mine';
 import { useTheme } from './theme';
 import Workforce from './Workforce';
@@ -195,9 +195,7 @@ export default function App() {
           {typed && <button type="button" onClick={() => { search(''); searchBox.current?.focus(); }} aria-label="ล้างคำค้น"><X size={16} /></button>}
         </form>
         <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k ? 'page' : k === 'prompts' && page === 'workforce' ? 'true' : undefined}><Icon size={19} aria-hidden="true" />{name}{k === 'mine' && toApprove > 0 && <span className="badge">{toApprove}<span className="sr"> รายการรออนุมัติ</span></span>}</a>)}</nav>
-        <nav className="cat-nav" aria-labelledby="cat-nav-title"><h2 id="cat-nav-title">หมวดงาน</h2>
-          {cats.map(c => { const Icon = CATEGORY_ICONS[c.slug]; return <a key={c.slug} href={`#cat-${c.slug}`} aria-current={catSlug === c.slug ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{c.name}</a>; })}
-        </nav>
+        <CategoryNav cats={cats} current={catSlug} />
         <span className="spacer" />
         <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         <div className="account">

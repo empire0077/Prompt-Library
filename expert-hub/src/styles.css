@@ -442,10 +442,13 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .top nav a:hover { background: var(--side-on); }
   .top nav a[aria-current] { background: var(--side-on); }
   .top nav svg { display: block; flex: none; }
-  .top .cat-nav { display: grid; align-content: start; flex: 1 1 0; min-height: 130px; margin: 16px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--side-soft) transparent;
-    /* A shade at the lower edge says there is more below; the first layer scrolls along and covers it at the end. */
-    background: linear-gradient(transparent, var(--side) 70%) bottom / 100% 56px no-repeat local, linear-gradient(transparent, light-dark(#e1e2e5, #343b49)) bottom / 100% 26px no-repeat scroll; }
-  .top .cat-nav a:focus-visible { outline-offset: -3px; }
+  /* Closed, the list has the height that is left over and shows only whole links; open, the menu around it scrolls. */
+  .top .cat-nav { display: grid; align-content: start; flex: 1 1 0; min-height: 138px; margin: 16px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); overflow: hidden; }
+  .top .cat-nav.open { flex: none; }
+  .cat-nav button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 7px 10px; border-radius: 8px; color: var(--ink); font-weight: 600; text-align: left; }
+  .cat-nav button svg { flex: none; }
+  .cat-nav button:hover { background: var(--side-on); }
+  .top .cat-nav :focus-visible { outline-offset: -3px; }
   /* Larger than the links under it; the margin gives back the height, so that no category is pushed out of view. */
   .cat-nav h2 { font-size: var(--t-m); color: var(--ink); margin-top: -3px; padding: 0 10px 3px; }
   .top > .spacer { display: none; }
