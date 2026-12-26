@@ -280,7 +280,7 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
           </div>
           {view === 'text' ? <pre tabIndex={0} className={isJson ? 'code' : undefined}>{isJson ? text.slice(0, SHOWN) : <Marked text={text} blanks={blanks} />}</pre>
             : picture && !asText
-              ? <div className="shot" tabIndex={0} role="region" aria-label="ภาพตัวอย่างผลลัพธ์ เลื่อนดูได้"><img src={picture.src} width={picture.width} height={picture.height} alt="ภาพผลลัพธ์ฉบับเต็ม อ่านเนื้อหาเดียวกันได้ที่ปุ่มอ่านแบบข้อความ" /></div>
+              ? <div className={`shot ${picture.artwork ? 'artwork' : ''}`} tabIndex={0} role="region" aria-label="ภาพตัวอย่างผลลัพธ์ เลื่อนดูได้"><img src={picture.src} width={picture.width} height={picture.height} alt="ภาพผลลัพธ์ฉบับเต็ม อ่านเนื้อหาเดียวกันได้ที่ปุ่มอ่านแบบข้อความ" /></div>
               : <pre tabIndex={0} className="sample">{sample}</pre>}
           {view === 'sample' && picture && <button className="btn small as-text" onClick={() => setAsText(!asText)}>{asText ? 'ดูแบบภาพ' : 'อ่านแบบข้อความ'}</button>}
           {isJson && view === 'text' && text.length > SHOWN && <p className="note">แสดงเฉพาะส่วนต้นของไฟล์ ปุ่มคัดลอกและดาวน์โหลดได้ทั้งไฟล์</p>}

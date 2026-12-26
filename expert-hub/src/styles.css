@@ -325,6 +325,7 @@ pre { margin: 0; font: inherit; font-size: var(--t-s); white-space: pre-wrap; ov
 /* Wide enough to read on a phone, where it scrolls sideways too. */
 .shot { overflow: auto; max-height: min(720px, 75vh); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .shot img { display: block; width: 100%; min-width: 600px; height: auto; }
+.shot.artwork img { min-width: 0; }
 .as-text { justify-self: start; }
 .go .main small, .early small { display: block; color: inherit; line-height: 1.2; }
 .early .main { min-height: 52px; min-width: 260px; }

@@ -1,11 +1,12 @@
 /**
  * Pictures of sample results. Each prompt was followed by Claude with made-up data, and its full answer was photographed.
  * Prompts that ask for an image were run in Gemini instead; their text describes the picture and names Gemini.
+ * These are marked as artwork: the page fits them to the width instead of keeping their text large.
  * The files are in public/samples. The text of the same result is the item's own sample.
  * The first number is the length of that text. Once the owner edits it, the lengths differ
  * and the page shows the owner's text without a picture.
  */
-const PICTURES: Record<string, [length: number, file: string, height: number]> = {
+const PICTURES: Record<string, [length: number, file: string, height: number, artwork?: true]> = {
   'โค้ชส่วนตัวสำหรับการพูดนำเสนออย่างมืออาชีพ': [3911, 'speaker-coach', 4405],
   'ตรวจความพร้อมของเนื้อหาก่อนสร้าง Presentation': [2413, 'content-readiness', 3122],
   'แปลงวิดีโอขั้นตอนการทำงานเป็น Skill (.md)': [1983, 'video-to-skill', 2368],
@@ -87,17 +88,17 @@ const PICTURES: Record<string, [length: number, file: string, height: number]> =
   'ผู้เชี่ยวชาญการอ้างอิงและบรรณานุกรมงานวิจัย': [3083, 'citation-apa', 3184],
   'The Academic Writing Coach: โครงสร้าง Prompt สำหรับวิเคราะห์และขัดเกลางานเขียนวิชาการ': [2567, 'writing-coach', 2994],
   'Instruction เป็นผู้เชี่ยวชาญ Full Stack Programing เชื่อมต่อกับ Vercel': [4688, 'fullstack-vercel', 6603],
-  'สร้างโปสเตอร์ “สมาชิกเวรทำความสะอาด” สไตล์คาวาอี้': [465, 'cleaning-duty-poster', 1274],
-  'สร้างโปสเตอร์สไตล์สตอรี่บอร์ดเล่าเรื่อง (Storyboard Meme Presenter)': [634, 'storyboard-meme', 1867],
-  'สร้างภาพคอลลาจโปรไฟล์สไตล์ Facebook Creator สุดหรู': [478, 'creator-collage', 2162],
-  'โปสเตอร์ท่องเที่ยวกราฟิกคอลลาจระดับนิตยสาร': [511, 'travel-poster', 1965],
-  'ภาพโปสเตอร์มีมแบบ 3 ช่องแนวตั้ง': [439, 'three-panel-meme', 2491],
-  'โปสเตอร์ตัวตนอินฟลูเอนเซอร์ระดับพรีเมียม': [491, 'influencer-poster', 2162],
-  'Pimberry KitKat Fantasy Cat Balloon Adventure': [438, 'cat-balloon', 1965],
-  'Meme Poster': [332, 'thai-meme-poster', 1965],
+  'สร้างโปสเตอร์ “สมาชิกเวรทำความสะอาด” สไตล์คาวาอี้': [465, 'cleaning-duty-poster', 1274, true],
+  'สร้างโปสเตอร์สไตล์สตอรี่บอร์ดเล่าเรื่อง (Storyboard Meme Presenter)': [634, 'storyboard-meme', 1867, true],
+  'สร้างภาพคอลลาจโปรไฟล์สไตล์ Facebook Creator สุดหรู': [478, 'creator-collage', 2162, true],
+  'โปสเตอร์ท่องเที่ยวกราฟิกคอลลาจระดับนิตยสาร': [511, 'travel-poster', 1965, true],
+  'ภาพโปสเตอร์มีมแบบ 3 ช่องแนวตั้ง': [439, 'three-panel-meme', 2491, true],
+  'โปสเตอร์ตัวตนอินฟลูเอนเซอร์ระดับพรีเมียม': [491, 'influencer-poster', 2162, true],
+  'Pimberry KitKat Fantasy Cat Balloon Adventure': [438, 'cat-balloon', 1965, true],
+  'Meme Poster': [332, 'thai-meme-poster', 1965, true],
 };
 
-export function samplePicture(title: string, sample: string): { src: string; width: number; height: number } | null {
-  const [length, file, height] = PICTURES[title] ?? [];
-  return file && height && length === sample.length ? { src: `./samples/${file}.webp`, width: 1312, height } : null;
+export function samplePicture(title: string, sample: string): { src: string; width: number; height: number; artwork: boolean } | null {
+  const [length, file, height, artwork] = PICTURES[title] ?? [];
+  return file && height && length === sample.length ? { src: `./samples/${file}.webp`, width: 1312, height, artwork: !!artwork } : null;
 }

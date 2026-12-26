@@ -141,7 +141,7 @@ test('a card uses the short text until the owner changes the description', () =>
 
 test('a sample picture is shown only with the text it was made from', () => {
   const file = readFileSync('shared/samplePictures.ts', 'utf8');
-  const rows = [...file.matchAll(/^ {2}'(.+)': \[(\d+), '([\w-]+)', \d+\],$/gm)];
+  const rows = [...file.matchAll(/^ {2}'(.+)': \[(\d+), '([\w-]+)', \d+(?:, true)?\],$/gm)];
   assert.equal(rows.length, 89);
   for (const [, title, length, name] of rows) {
     assert.ok(existsSync(`public/samples/${name}.webp`), name);
