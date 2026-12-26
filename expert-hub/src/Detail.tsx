@@ -5,7 +5,7 @@ import { compile, fieldsOf, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
 import { cardText, similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import type { Content, Item, ItemDetail, Variable } from '../shared/types';
-import { call, download, getClient } from './client';
+import { call, download, filled, getClient, keepFilled } from './client';
 import { CoverArt, TYPE_ICONS } from './Cover';
 import { dateTh, useHub } from './hub';
 import { Card, Rail } from './Rail';
@@ -77,7 +77,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
   const [tab, setTab] = useState<(typeof TABS)[number]>('reviews');
   const [saving, setSaving] = useState(false);
 
-  const act = async (change: () => Promise<unknown>, done?: string) => { if (await hub.act(change, done)) await reload(); };
+  const act = async (change: () => Promise<unknown>, done?: string) => { const ok = await hub.act(change, done); if (ok) await reload(); return ok; };
   const remove = async () => {
     const note = item.visibility === 'public' ? 'ทุกคนจะไม่เห็นรายการนี้อีก' : undefined;
     if (await hub.confirm({ title: `ลบ "${item.title}"?`, note, yes: 'ลบรายการ' }) && await hub.act(() => call('DELETE', `items/${item.id}`), 'ลบแล้ว')) onClose();
@@ -162,7 +162,8 @@ function Guide({ item, content }: { item: Item; content: Content }) {
 function Use({ item, content, sample }: { item: Item; content: Content; sample: string }) {
   const hub = useHub();
   const fields = useMemo(() => fieldsOf(item.type, content), [item.type, content]);
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map(f => [f.name, f.value ?? ''])));
+  const [values, setValues] = useState<Record<string, string>>(() => { const kept = filled(item.id); return Object.fromEntries(fields.map(f => [f.name, kept[f.name] ?? f.value ?? ''])); });
+  const type = (name: string, value: string) => { const next = { ...values, [name]: value }; setValues(next); keepFilled(item.id, next); };
   const [view, setView] = useState<'text' | 'sample'>('text');
   const [copied, setCopied] = useState('');
   const text = useMemo(() => compile(item.type, item.title, content, values), [item, content, values]);
@@ -171,7 +172,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
   const skillName = isSkill ? skillMeta(content.blocks[0]?.text ?? '').name : '';
 
   const copy = async (what: string, body: string) => {
-    await hub.use(item, body, blanks.filter(f => body.includes(`{${f.name}}`)).length);
+    if (!await hub.use(item, body, blanks.filter(f => body.includes(`{${f.name}}`)).length)) return;
     setCopied(what);
     setTimeout(() => setCopied(''), 2500);
   };
@@ -223,7 +224,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
                 <span>{f.label || f.name.replace(/_/g, ' ')}</span>
                 {f.help && <small>{f.help}</small>}
                 <textarea id={`v-${i}`} rows={fields.length > 4 ? 1 : 2} placeholder={f.placeholder} value={values[f.name] ?? ''}
-                  onChange={e => setValues({ ...values, [f.name]: e.target.value })} />
+                  onChange={e => type(f.name, e.target.value)} />
               </label>
             ))}
           </div>
@@ -238,7 +239,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
           <div className="go">
             {copyAll}
             {item.type !== 'prompt' && getClient().canDownload && (
-              <button className="btn" onClick={() => { download(isSkill ? 'SKILL.md' : `${item.type}-${item.id}.md`, text); hub.use(item, text); }}><Download size={18} />ดาวน์โหลด .md</button>
+              <button className="btn" onClick={() => { download(isSkill ? 'SKILL.md' : `${item.type}-${item.id}.md`, text); hub.count(item); }}><Download size={18} />ดาวน์โหลด .md</button>
             )}
           </div>
           {view === 'text' ? <pre tabIndex={0}><Marked text={text} blanks={blanks} /></pre>
@@ -264,11 +265,11 @@ function SaveTo({ item }: { item: Item }) {
   const worker = ['agent', 'workflow', 'team'].includes(item.type);
   const [kind, setKind] = useState<'collection' | 'workforce'>(worker ? 'workforce' : 'collection');
   const create = async () => {
-    await hub.act(async () => {
+    const made = await hub.act(async () => {
       const c = await call<{ id: number }>('POST', 'collections', { name, kind });
       await call('POST', `collections/${c.id}/items`, { itemId: item.id, on: true });
     }, `เพิ่มใน ${name} แล้ว`);
-    setName('');
+    if (made) setName('');
   };
   const options = hub.catalog.collections.filter(c => c.kind === 'collection' || worker);
   return (
@@ -293,7 +294,7 @@ function SaveTo({ item }: { item: Item }) {
   );
 }
 
-function Reviews({ detail, act }: { detail: ItemDetail; act(change: () => Promise<unknown>, done?: string): Promise<void> }) {
+function Reviews({ detail, act }: { detail: ItemDetail; act(change: () => Promise<unknown>, done?: string): Promise<boolean> }) {
   const hub = useHub();
   const { me } = hub.catalog;
   const { item, reviews, comments } = detail;
@@ -319,7 +320,7 @@ function Reviews({ detail, act }: { detail: ItemDetail; act(change: () => Promis
       <div>
         <h3>ความคิดเห็น</h3>
         {me && (
-          <form onSubmit={async e => { e.preventDefault(); await act(() => call('POST', `items/${item.id}/comments`, { text: comment })); setComment(''); }}>
+          <form onSubmit={async e => { e.preventDefault(); if (await act(() => call('POST', `items/${item.id}/comments`, { text: comment }))) setComment(''); }}>
             <textarea id="comment-text" rows={2} aria-label="ความคิดเห็น" placeholder="ถามหรือเสนอแนะเจ้าของผลงาน" value={comment} onChange={e => setComment(e.target.value)} />
             <button className="btn" disabled={!comment.trim()}>ส่งความคิดเห็น</button>
           </form>
@@ -348,7 +349,7 @@ export function Quality({ type, content, sample }: { type: Item['type']; content
   );
 }
 
-function Versions({ detail, mayEdit, act }: { detail: ItemDetail; mayEdit: boolean; act(change: () => Promise<unknown>, done?: string): Promise<void> }) {
+function Versions({ detail, mayEdit, act }: { detail: ItemDetail; mayEdit: boolean; act(change: () => Promise<unknown>, done?: string): Promise<boolean> }) {
   const { item, versions } = detail;
   const hub = useHub();
   const [open, setOpen] = useState<{ version: number; text: string } | null>(null);

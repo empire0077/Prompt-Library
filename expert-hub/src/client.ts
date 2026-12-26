@@ -23,7 +23,7 @@ export const server: Client = {
       return { status: 0, body: { error: 'เชื่อมต่อระบบไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่' } };
     }
   },
-  signIn() { location.href = '/api/auth/start'; },
+  signIn() { location.href = `/api/auth/start?to=${encodeURIComponent(location.hash)}`; },
   async signOut() { await fetch('/api/auth/signout', { method: 'POST' }); },
   canDownload: true,
   demo: false,
@@ -49,6 +49,25 @@ export function keep(key: string, value: unknown): boolean {
 }
 export function forget(key: string) {
   try { localStorage.removeItem(`hub:${key}`); } catch { /* nothing was kept */ }
+}
+
+/** What was typed into the blanks of each item, kept until the tab is closed. In memory when the browser blocks storage. */
+const typed = new Map<string, string>();
+const FILLED = 'hub:filled-';
+export function filled(id: number): Record<string, string> {
+  let text = typed.get(FILLED + id);
+  try { text = sessionStorage.getItem(FILLED + id) ?? text; } catch { /* the copy in memory is used */ }
+  return text ? JSON.parse(text) : {};
+}
+export function keepFilled(id: number, values: Record<string, string>) {
+  const text = JSON.stringify(values);
+  typed.set(FILLED + id, text);
+  try { sessionStorage.setItem(FILLED + id, text); } catch { /* kept in memory */ }
+}
+/** The next person on a shared computer must not see it. */
+export function forgetFilled() {
+  typed.clear();
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(FILLED)) sessionStorage.removeItem(k); } catch { /* nothing was kept */ }
 }
 
 export function download(name: string, text: string) {

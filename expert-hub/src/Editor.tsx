@@ -1,11 +1,11 @@
 import { Plus, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CATEGORIES, PLATFORMS } from '../shared/categories';
-import { bracketsToSlots, emptyContent, fieldsOf, skillMeta, unnamed } from '../shared/content';
+import { bracketsToSlots, emptyContent, fieldsOf, MAX_TAGS, skillMeta, tagProblem, unnamed } from '../shared/content';
 import { generate, LIMITS, OUTPUTS, type Brief } from '../shared/generate';
 import { TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import { ITEM_TYPES, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step } from '../shared/types';
-import { call, forget, keep, remember } from './client';
+import { call, forget, getClient, keep, remember } from './client';
 import { TYPE_ICONS } from './Cover';
 import { Quality } from './Detail';
 import { go, useHub } from './hub';
@@ -73,7 +73,7 @@ export default function Editor({ id }: { id: number | null }) {
   }, [draft, tags, brief, asking]);
 
   if (!hub.catalog.me) {
-    return <div className="page empty"><h1>เข้าสู่ระบบเพื่อสร้างและแชร์</h1><p>ค้นหา ดู และคัดลอกได้โดยไม่ต้องเข้าสู่ระบบ ส่วนการสร้างต้องรู้ว่าใครเป็นเจ้าของผลงาน</p><button className="btn main" onClick={() => hub.askSignIn('เข้าสู่ระบบเพื่อสร้างผลงาน')}>เข้าสู่ระบบ</button></div>;
+    return <div className="page empty"><h1>เข้าสู่ระบบก่อนสร้างผลงาน</h1><p>การสร้างต้องรู้ว่าใครเป็นเจ้าของผลงาน เข้าสู่ระบบแล้วจะกลับมาที่หน้านี้ ส่วนการค้นหา ดู และคัดลอกใช้ได้โดยไม่ต้องเข้าสู่ระบบ</p><button className="btn main" onClick={() => getClient().signIn()}>{getClient().demo ? 'ทดลองเป็นสมาชิก' : 'เข้าสู่ระบบด้วย Google'}</button></div>;
   }
   if (id !== null && !draft) return <div className="page"><p role="status">{error || 'กำลังเปิด'}</p></div>;
 
@@ -108,13 +108,16 @@ export default function Editor({ id }: { id: number | null }) {
   const setLabel = (name: string, label: string) =>
     setContent({ variables: [...draft.content.variables.filter(v => v.name !== name), { ...draft.content.variables.find(v => v.name === name), name, label }] });
 
+  const tagList = tags.split(',').map(t => t.trim()).filter(Boolean);
+  const badTags = tagProblem(tagList);
   const save = async () => {
     const found = unnamed(draft.content);
     setProblem(found);
     if (found) return document.getElementById(found.field)?.focus();
+    if (badTags) return document.getElementById('tags')?.focus();
     setBusy(true); setError('');
     try {
-      const body = { ...draft, tags: tags.split(',').map(t => t.trim()).filter(Boolean) };
+      const body = { ...draft, tags: tagList };
       const saved = await call<{ id: number }>(id === null ? 'POST' : 'PUT', id === null ? 'items' : `items/${id}`, body);
       forget(key);
       await hub.reload();
@@ -213,7 +216,8 @@ export default function Editor({ id }: { id: number | null }) {
             <label htmlFor="summary">ช่วยทำอะไร<textarea id="summary" maxLength={1000} value={draft.summary} onChange={e => set({ summary: e.target.value })} /></label>
             <label htmlFor="category"><span>หมวดหมู่ <small>(จำเป็น)</small></span><select id="category" required value={draft.category} onChange={e => set({ category: e.target.value })}>
               <option value="">เลือกหมวดหมู่</option>{CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
-            <label htmlFor="tags">แท็ก<small>คั่นด้วยจุลภาค</small><input id="tags" value={tags} onChange={e => setTags(e.target.value)} /></label>
+            <label htmlFor="tags">แท็ก<small>คั่นด้วยจุลภาค ไม่เกิน {MAX_TAGS} แท็ก</small><input id="tags" value={tags} aria-invalid={!!badTags || undefined} aria-describedby={badTags ? 'tags-problem' : undefined} onChange={e => setTags(e.target.value)} /></label>
+            {badTags && <p className="error" id="tags-problem" role="alert">{badTags}</p>}
             <div role="group" aria-label="ใช้กับ AI">
               <span className="label">ใช้กับ AI</span>
               <div className="chips">{PLATFORMS.map(p => {

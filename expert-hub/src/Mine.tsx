@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Insights as Data } from '../shared/types';
 import { call } from './client';
 import { useHub } from './hub';
+import { Avatar } from './Avatar';
 import { Card, Grid, Rail } from './Rail';
 
 function NeedMember({ title }: { title: string }) {
@@ -11,7 +12,7 @@ function NeedMember({ title }: { title: string }) {
 }
 
 export function Mine() {
-  const { catalog, byId, act, confirm } = useHub();
+  const { catalog, byId, act, confirm, signOut } = useHub();
   const [name, setName] = useState('');
   if (!catalog.me) return <NeedMember title="พื้นที่ของฉัน" />;
   const me = catalog.me;
@@ -20,6 +21,7 @@ export function Mine() {
   return (
     <div className="page">
       <h1>พื้นที่ของฉัน</h1>
+      <div className="whoami"><Avatar src={me.avatar} /><p><b>{me.name}</b><small>เข้าสู่ระบบอยู่</small></p><button className="btn small" onClick={signOut}>ออกจากระบบ</button></div>
       {favorites.length > 0 ? <Rail title={`รายการโปรด (${favorites.length})`}>{favorites.map(i => <Card key={i.id} item={i} />)}</Rail>
         : <p className="note">ยังไม่มีรายการโปรด กดรูปหัวใจบนรายการที่ใช้บ่อย</p>}
       {catalog.collections.map(c => {

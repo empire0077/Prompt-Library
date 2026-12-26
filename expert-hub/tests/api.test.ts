@@ -167,6 +167,25 @@ for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', databas
       assert.deepEqual((await call(admin, 'GET', 'insights')).body.misses, [{ query: 'ลาพักร้อน', count: 1 }]);
     });
 
+    test('guests cannot create or change anything, whatever its type', async () => {
+      const { store, users } = await setup();
+      const send = (user: User | null, method: string, path: string, body?: unknown) => handleApi(store, user, { method, path, body });
+      const made = await send(users.ann, 'POST', 'items', input());
+      const id = (made.body as { id: number }).id;
+      for (const type of ['prompt', 'skill', 'agent', 'workflow', 'team']) assert.equal((await send(null, 'POST', 'items', input({ type }))).status, 401);
+      assert.equal((await send(null, 'PUT', `items/${id}`, input())).status, 401);
+      assert.equal((await store.listItems(users.admin)).length, 1);
+    });
+
+    test('too many or too long tags are refused, not dropped', async () => {
+      const { store, users } = await setup();
+      const save = (tags: string[]) => handleApi(store, users.ann, { method: 'POST', path: 'items', body: input({ tags }) });
+      const ten = Array.from({ length: 10 }, (_, i) => `t${i}`);
+      assert.equal((await save([...ten, 't0'])).status, 200);
+      assert.equal((await save([...ten, 'one more'])).status, 400);
+      assert.equal((await save(['x'.repeat(41)])).status, 400);
+    });
+
     test('a step or role with text but no name is refused, not dropped', async () => {
       const { store, users } = await setup();
       const save = (content: object, type = 'workflow') => handleApi(store, users.ann, { method: 'POST', path: 'items', body: input({ type, content }) });

@@ -3,6 +3,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { handleApi } from '../shared/api';
 import { MemoryStore } from '../shared/memoryStore';
+import { returnPath } from '../shared/route';
 import { STARTERS } from '../shared/starters';
 import type { Store } from '../shared/store';
 import type { User } from '../shared/types';
@@ -32,6 +33,7 @@ async function store(): Promise<Store> {
 
 const cookies = { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' } as const;
 const STATE_COOKIE = 'oauth_state';
+const RETURN_COOKIE = 'return_to';
 
 const app = express();
 app.set('trust proxy', true);
@@ -49,10 +51,11 @@ async function currentUser(req: express.Request): Promise<User | null> {
 // APP_URL fixes the address Google returns to, so a forged Host header cannot change it.
 const callbackUrl = () => `${env('APP_URL').replace(/\/$/, '')}/api/auth/callback`;
 
-app.get('/api/auth/start', (_req, res) => {
+app.get('/api/auth/start', (req, res) => {
+  const back = returnPath(req.query.to);
   if (demo) {
     res.cookie(SESSION_COOKIE, 'demo', cookies);
-    return res.redirect('/');
+    return res.redirect(back);
   }
   try {
     const state = randomBytes(24).toString('base64url');
@@ -61,14 +64,17 @@ app.get('/api/auth/start', (_req, res) => {
       scope: 'openid email profile', prompt: 'select_account', state,
     });
     res.cookie(STATE_COOKIE, state, { ...cookies, maxAge: 10 * 60_000 });
+    res.cookie(RETURN_COOKIE, back.slice(1), { ...cookies, maxAge: 10 * 60_000 });
     res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${query}`);
   } catch (err) {
     console.error('Sign-in is not configured:', err);
-    res.redirect('/?signin=failed');
+    res.redirect(back.replace('/', '/?signin=failed'));
   }
 });
 
 app.get('/api/auth/callback', async (req, res) => {
+  const back = returnPath(req.cookies?.[RETURN_COOKIE]);
+  res.clearCookie(RETURN_COOKIE, cookies);
   try {
     const expected = Buffer.from(String(req.cookies?.[STATE_COOKIE] ?? ''));
     const given = Buffer.from(String(req.query.state ?? ''));
@@ -96,10 +102,10 @@ app.get('/api/auth/callback', async (req, res) => {
       role: isAdminEmail(info.email, admins) ? 'admin' : 'member',
     });
     res.cookie(SESSION_COOKIE, createSessionToken(String(user.id), env('OAUTH_CLIENT_SECRET')), { ...cookies, maxAge: SESSION_MAX_AGE_MS });
-    res.redirect('/');
+    res.redirect(back);
   } catch (err) {
     console.error('Sign-in failed:', err);
-    res.redirect('/?signin=failed');
+    res.redirect(back.replace('/', '/?signin=failed'));
   }
 });
 

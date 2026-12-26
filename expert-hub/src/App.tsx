@@ -1,10 +1,11 @@
-import { Bookmark, Compass, House, LogOut, Moon, Package, Plus, Search, Sun, Users, X } from 'lucide-react';
+import { Bookmark, Compass, House, Moon, Package, Plus, Search, Sun, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, categoryOf } from '../shared/categories';
 import { fromHash, itemIn, queryIn, searchPage, toHash } from '../shared/route';
 import type { Catalog, Item, ItemType } from '../shared/types';
 import Browse from './Browse';
-import { call, getClient, keep, remember } from './client';
+import { Avatar } from './Avatar';
+import { call, forgetFilled, getClient, keep, remember } from './client';
 import Detail from './Detail';
 import Editor from './Editor';
 import Home from './Home';
@@ -84,7 +85,7 @@ export default function App() {
   const say = useCallback((text: string) => setToast(text), []);
   useEffect(() => {
     if (new URLSearchParams(location.search).get('signin') !== 'failed') return;
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(history.state, '', location.pathname + location.hash);
     say('เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง');
   }, [say]);
   useEffect(() => {
@@ -119,8 +120,10 @@ export default function App() {
     clearTimeout(waiting.current);
     setTyped(q);
     const inPlace = queryIn(currentHash()) !== null;
-    // A search from the Explore page keeps the filters chosen there.
-    if (inPlace || q.trim()) show(searchPage(q.trim()), inPlace, page === 'explore' ? { view: { ...history.state?.view, tag: '', limit: undefined } } : null);
+    // A search from a list keeps the category and filters chosen there.
+    const fromList = page === 'explore' || page === 'skills' || page.startsWith('cat-');
+    const view = fromList && { ...history.state?.view, ...(page === 'skills' && { type: 'skill' }), tag: '', limit: undefined };
+    if (inPlace || q.trim()) show(searchPage(q.trim()), inPlace, view ? { view } : null);
   };
   /** While typing, results follow after a short pause and from the second letter on, so half a word is not a failed search. */
   const typeSearch = (q: string) => {
@@ -150,11 +153,19 @@ export default function App() {
       try { await change(); await reload(); if (done) say(done); return true; } catch (e) { say((e as Error).message); return false; }
     },
     async use(item: Item, text: string, blanks = 0) {
-      try { await navigator.clipboard.writeText(text); say(blanks ? `คัดลอกแล้ว อย่าลืมเติมอีก ${blanks} ช่องใน AI` : 'คัดลอกแล้ว วางในเครื่องมือ AI ได้เลย'); } catch { say('เบราว์เซอร์ไม่ให้คัดลอก เลือกข้อความแล้วกด Ctrl+C แทน'); }
+      try { await navigator.clipboard.writeText(text); say(blanks ? `คัดลอกแล้ว อย่าลืมเติมอีก ${blanks} ช่องใน AI` : 'คัดลอกแล้ว วางในเครื่องมือ AI ได้เลย'); } catch {
+        say(matchMedia('(pointer: coarse)').matches ? 'คัดลอกไม่ได้ แตะค้างที่ข้อความเพื่อคัดลอกเอง' : 'คัดลอกไม่ได้ ลากเลือกข้อความแล้วคัดลอกเอง');
+        return false;
+      }
+      hub.count(item);
+      return true;
+    },
+    count(item) {
       const ids = [item.id, ...recentIds.filter(i => i !== item.id)].slice(0, 12);
       setRecentIds(ids); keep('recent', ids);
       call('POST', 'events', { type: 'use', itemId: item.id }).then(reload, () => {});
     },
+    async signOut() { await client.signOut(); forgetFilled(); await reload(); say('ออกจากระบบแล้ว'); },
     toggleFavorite(item) {
       if (!catalog.me) return setWhy('เข้าสู่ระบบเพื่อเก็บรายการโปรด');
       hub.act(() => call('POST', `items/${item.id}/favorite`, { on: !catalog.favorites.includes(item.id) }));
@@ -177,16 +188,17 @@ export default function App() {
           <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={typed} onChange={e => typeSearch(e.target.value)} autoComplete="off" />
           {typed && <button type="button" onClick={() => { search(''); searchBox.current?.focus(); }} aria-label="ล้างคำค้น"><X size={16} /></button>}
         </form>
-        <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{k === 'workforce' ? <><span className="long">{name}</span><span className="short">ทีม AI</span></> : name}</a>)}</nav>
+        <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{k === 'workforce' ? <><span className="long">{name}</span><span className="short">ผู้ช่วย AI</span></> : name}</a>)}</nav>
         <nav className="cat-nav" aria-labelledby="cat-nav-title"><h2 id="cat-nav-title">หมวดงาน</h2>
           {cats.map(c => { const Icon = CATEGORY_ICONS[c.slug]; return <a key={c.slug} href={`#cat-${c.slug}`} aria-current={catSlug === c.slug ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{c.name}</a>; })}
         </nav>
         <span className="spacer" />
         <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         <div className="account">
+        {catalog.me && <a className="me" href="#mine" aria-label={`บัญชีของ ${catalog.me.name}`} title={catalog.me.name}><Avatar src={catalog.me.avatar} /><span>{catalog.me.name}</span></a>}
         <a className="btn small" href="#create" aria-label="สร้าง"><Plus size={18} />สร้าง</a>
         {catalog.me
-          ? <button className="btn small signout" aria-label="ออกจากระบบ" title={catalog.me.name} onClick={async () => { await client.signOut(); await reload(); say('ออกจากระบบแล้ว'); }}><LogOut size={18} aria-hidden="true" />ออกจากระบบ</button>
+          ? <button className="btn small signout" onClick={hub.signOut}>ออกจากระบบ</button>
           : <button className="btn small main" onClick={client.signIn}>เข้าสู่ระบบ</button>}
         </div>
       </header>

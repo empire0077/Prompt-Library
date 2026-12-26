@@ -1,5 +1,5 @@
 import { CATEGORIES, PLATFORMS } from './categories';
-import { unnamed } from './content';
+import { tagProblem, unnamed } from './content';
 import type { Store } from './store';
 import { ITEM_TYPES } from './types';
 import type { Content, Item, ItemInput, PublicUser, User } from './types';
@@ -40,13 +40,16 @@ export function readInput(raw: any): ItemInput {
   const nameless = unnamed(all);
   if (nameless) throw new Refusal(400, nameless.text);
   const content: Content = { ...all, steps: all.steps.filter(s => s.title), roles: all.roles.filter(r => r.name) }; // the rest are empty
+  const tags = Array.isArray(raw?.tags) ? raw.tags.map((t: unknown) => text(t, 1000)).filter(Boolean) : [];
+  const tooMany = tagProblem(tags);
+  if (tooMany) throw new Refusal(400, tooMany);
   const input: ItemInput = {
     type: raw?.type,
     title: text(raw?.title, 200),
     summary: text(raw?.summary, 1000),
     category: text(raw?.category, 60),
     platforms: strings(raw?.platforms, 12).filter(p => PLATFORMS.some(x => x.id === p)),
-    tags: strings(raw?.tags, 10),
+    tags: [...new Set<string>(tags)],
     visibility: raw?.visibility === 'public' ? 'public' : 'private',
     sample: long(raw?.sample, 20_000).trim(),
     note: text(raw?.note, 200),

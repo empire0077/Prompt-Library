@@ -13,11 +13,14 @@ export interface Hub {
   say(text: string): void;
   /** Runs a change, refreshes the catalog, and shows the error if it fails. */
   act(change: () => Promise<unknown>, done?: string): Promise<boolean>;
-  /** Copies text and counts one use of the item. */
-  use(item: Item, text: string, blanks?: number): Promise<void>;
+  /** Copies text and counts one use of the item. False when the browser refuses to copy. */
+  use(item: Item, text: string, blanks?: number): Promise<boolean>;
+  /** Counts one use of the item. */
+  count(item: Item): void;
   /** Asks before something is lost. True when the person goes ahead. */
   confirm(question: Question): Promise<boolean>;
   askSignIn(why: string): void;
+  signOut(): Promise<void>;
   toggleFavorite(item: Item): void;
 }
 

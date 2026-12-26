@@ -27,6 +27,16 @@ export function unnamed({ roles, steps }: Pick<Content, 'roles' | 'steps'>): { f
   return step >= 0 ? { field: `step-${step}`, text: `ตั้งชื่อขั้นที่ ${step + 1} ก่อนบันทึก` } : null;
 }
 
+export const MAX_TAGS = 10;
+const MAX_TAG_LENGTH = 40;
+/** What is wrong with a list of tags, or null. Nothing is cut off without a word. */
+export function tagProblem(tags: string[]): string | null {
+  const count = new Set(tags).size;
+  if (count > MAX_TAGS) return `ใส่ได้ไม่เกิน ${MAX_TAGS} แท็ก ตอนนี้มี ${count} แท็ก`;
+  const wordy = tags.find(t => t.length > MAX_TAG_LENGTH);
+  return wordy ? `แท็ก "${wordy.slice(0, 20)}…" ยาวเกิน ${MAX_TAG_LENGTH} ตัวอักษร` : null;
+}
+
 export function fill(text: string, values: Record<string, string>): string {
   return text.replace(SLOT, (slot, name) => values[name]?.trim() || slot);
 }
