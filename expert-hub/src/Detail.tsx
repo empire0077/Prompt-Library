@@ -105,9 +105,9 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
         {!/[ก-๙]/.test(item.summary) && cardText(item) !== item.summary && <p className="summary">{cardText(item)}</p>}
         <p className="summary">{item.summary}</p>
         <div className="actions">
-          <button className={`btn ${faved ? 'on' : ''}`} aria-pressed={faved} onClick={() => hub.toggleFavorite(item)}><Heart size={18} fill={faved ? 'currentColor' : 'none'} />รายการโปรด</button>
-          <button className="btn" aria-expanded={saving} onClick={() => (me ? setSaving(!saving) : hub.askSignIn('เข้าสู่ระบบเพื่อจัดเก็บเป็นคอลเลกชันหรือทีมของคุณ'))}><FolderPlus size={18} />เก็บเข้าคอลเลกชัน</button>
-          <button className="btn" onClick={share}><Link2 size={18} />แชร์ลิงก์</button>
+          <button className={`btn ${faved ? 'on' : ''}`} aria-pressed={faved} aria-label="รายการโปรด" onClick={() => hub.toggleFavorite(item)}><Heart size={18} fill={faved ? 'currentColor' : 'none'} /><span className="long">รายการโปรด</span><span className="short">โปรด</span></button>
+          <button className="btn" aria-label="เก็บเข้าคอลเลกชัน" aria-expanded={saving} onClick={() => (me ? setSaving(!saving) : hub.askSignIn('เข้าสู่ระบบเพื่อจัดเก็บเป็นคอลเลกชันหรือทีมของคุณ'))}><FolderPlus size={18} /><span className="long">เก็บเข้าคอลเลกชัน</span><span className="short">เก็บ</span></button>
+          <button className="btn" aria-label="แชร์ลิงก์" onClick={share}><Link2 size={18} /><span className="long">แชร์ลิงก์</span><span className="short">แชร์</span></button>
           {mayEdit && <a className="btn owner" href={`#edit-${item.id}`}><Pencil size={18} />แก้ไข</a>}
           {me?.role === 'admin' && <button className="btn" onClick={() => act(() => call('POST', `items/${item.id}/verify`, { on: !item.verified }))}><BadgeCheck size={18} />{item.verified ? 'ถอนการรับรอง' : 'รับรองคุณภาพ'}</button>}
           {mayEdit && (sure
@@ -170,7 +170,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
   const skillName = isSkill ? skillMeta(content.blocks[0]?.text ?? '').name : '';
 
   const copy = async (what: string, body: string) => {
-    await hub.use(item, body);
+    await hub.use(item, body, blanks.filter(f => body.includes(`{${f.name}}`)).length);
     setCopied(what);
     setTimeout(() => setCopied(''), 2500);
   };
@@ -179,10 +179,18 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
       {copied === key ? <Check size={16} /> : <Copy size={16} />}{copied === key ? 'คัดลอกแล้ว' : 'คัดลอกส่วนนี้'}
     </button>
   );
+  const copyAll = (
+    <button className="btn main" onClick={() => copy('all', text)}>
+      {copied === 'all' ? <Check size={20} /> : <Copy size={20} />}
+      <span>{copied === 'all' ? 'คัดลอกแล้ว' : isSkill ? 'คัดลอก skill' : item.type === 'prompt' ? 'คัดลอก prompt' : 'คัดลอกทั้งชุด'}{blanks.length > 0 && <small> ยังว่าง {blanks.length} ช่อง</small>}</span>
+    </button>
+  );
   const platforms = PLATFORMS.filter(p => item.platforms.includes(p.id));
 
   return (
     <section className="use">
+      {/* Members and steps push the copy button far down on wide screens; phones have it at the bottom of the screen. */}
+      {(content.roles.length > 0 || content.steps.length > 0) && <div className="early">{copyAll}</div>}
       {content.roles.length > 0 && (
         <div className="roles">
           <h2>สมาชิกในทีม</h2>
@@ -227,9 +235,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
             </div>
           ) : <h2>{isSkill ? 'ไฟล์ SKILL.md' : 'คำสั่งที่จะคัดลอก'}</h2>}
           <div className="go">
-            <button className="btn main" onClick={() => copy('all', text)}>
-              {copied === 'all' ? <Check size={20} /> : <Copy size={20} />}{copied === 'all' ? 'คัดลอกแล้ว' : isSkill ? 'คัดลอก skill' : item.type === 'prompt' ? 'คัดลอก prompt' : 'คัดลอกทั้งชุด'}
-            </button>
+            {copyAll}
             {item.type !== 'prompt' && getClient().canDownload && (
               <button className="btn" onClick={() => { download(isSkill ? 'SKILL.md' : `${item.type}-${item.id}.md`, text); hub.use(item, text); }}><Download size={18} />ดาวน์โหลด .md</button>
             )}

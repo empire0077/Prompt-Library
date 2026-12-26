@@ -1,6 +1,7 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, JOBS, PLATFORMS } from '../shared/categories';
+import { fromHash, itemIn } from '../shared/route';
 import { popularity, search, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import { ITEM_TYPES, type ItemType } from '../shared/types';
 import { call } from './client';
@@ -8,20 +9,20 @@ import { useHub } from './hub';
 import { Grid } from './Rail';
 
 const BATCH = 24;
+interface View { type: ItemType | ''; category: string; platform: string; sort: string; tag: string; job: string; saved: boolean; limit: number }
 
 export default function Browse({ query, setQuery, title, types = ITEM_TYPES, category: startCategory = '' }: {
   query: string; setQuery(q: string): void; title: string; types?: ItemType[]; category?: string;
 }) {
   const { catalog, askSignIn } = useHub();
-  const [type, setType] = useState<ItemType | ''>('');
-  const [category, setCategory] = useState(startCategory);
-  const [platform, setPlatform] = useState('');
-  const [sort, setSort] = useState('best');
-  const [tag, setTag] = useState('');
-  const [job, setJob] = useState('');
-  const [saved, setSaved] = useState(false);
+  const start: View = { type: '', category: startCategory, platform: '', sort: 'best', tag: '', job: '', saved: false, limit: BATCH };
+  // Kept with this step of the browser's history, so Back and refresh bring the same list again.
+  const [view, setView] = useState<View>(() => ({ ...start, ...history.state?.view }));
+  const { type, category, platform, sort, tag, job, limit } = view;
+  const saved = view.saved && !!catalog.me;
+  const pick = (change: Partial<View>) => setView({ ...view, limit: BATCH, ...change });
+  useEffect(() => { if (!itemIn(fromHash(location.hash))) history.replaceState({ ...history.state, view }, ''); }, [view, query]);
   const [open, setOpen] = useState(false); // on phones the filters stay folded until asked for
-  useEffect(() => setCategory(startCategory), [startCategory]);
 
   const scoped = useMemo(() => catalog.items.filter(i => types.includes(i.type)), [catalog.items, types]);
   const matched = useMemo(() => search(scoped, query), [scoped, query]);
@@ -45,11 +46,12 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
     return [...count].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t]) => t);
   }, [matched]);
 
-  const [limit, setLimit] = useState(BATCH);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => setLimit(BATCH), [query, category, job, platform, tag, saved, type, sort]);
+  const lastQuery = useRef(query);
+  useEffect(() => { if (lastQuery.current !== query) { lastQuery.current = query; setView(v => ({ ...v, limit: BATCH })); } }, [query]);
+  const grown = useRef(false);
   // The first of the added cards takes the focus, so keyboard users carry on from there.
-  useEffect(() => { if (limit > BATCH) list.current?.querySelectorAll<HTMLElement>('.card > a')[limit - BATCH]?.focus({ preventScroll: true }); }, [limit]);
+  useEffect(() => { if (grown.current) list.current?.querySelectorAll<HTMLElement>('.card > a')[limit - BATCH]?.focus({ preventScroll: true }); grown.current = false; }, [limit]);
 
   // Searches that find nothing show what is missing from the library.
   useEffect(() => {
@@ -58,7 +60,7 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
     return () => clearTimeout(timer);
   }, [query, matched.length, scoped.length]);
 
-  const clear = () => { setType(''); setCategory(''); setPlatform(''); setTag(''); setJob(''); setSaved(false); setQuery(''); };
+  const clear = () => { setView({ ...start, category: '', sort }); setQuery(''); };
   const active = [category !== startCategory, job, platform, saved].filter(Boolean).length;
   return (
     <div className="page">
@@ -67,7 +69,7 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
         <>
           <div className="types" role="group" aria-label="ประเภท">
             {(['', ...types] as const).map(t => (
-              <button key={t} aria-pressed={type === t} onClick={() => setType(t)}>{t ? TYPE_NAMES[t] : 'ทั้งหมด'} <span>{t ? filtered.filter(i => i.type === t).length : filtered.length}</span></button>
+              <button key={t} aria-pressed={type === t} onClick={() => pick({ type: t })}>{t ? TYPE_NAMES[t] : 'ทั้งหมด'} <span>{t ? filtered.filter(i => i.type === t).length : filtered.length}</span></button>
             ))}
           </div>
           {type && <p className="note">{TYPE_NAMES[type]} คือ{TYPE_ABOUT[type]}</p>}
@@ -75,38 +77,38 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
       )}
       <button className="btn small unfold" aria-expanded={open} aria-controls="filters" onClick={() => setOpen(!open)}><SlidersHorizontal size={18} aria-hidden="true" />ตัวกรอง{active > 0 && ` (${active})`}</button>
       <div className={`filters ${open ? 'open' : ''}`} id="filters">
-        <select id="f-category" aria-label="หมวดหมู่" value={category} onChange={e => setCategory(e.target.value)}>
+        <select id="f-category" aria-label="หมวดหมู่" value={category} onChange={e => pick({ category: e.target.value })}>
           <option value="">ทุกหมวด</option>
           {CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select>
-        <select id="f-job" aria-label="ตำแหน่งงาน" value={job} onChange={e => setJob(e.target.value)}>
+        <select id="f-job" aria-label="ตำแหน่งงาน" value={job} onChange={e => pick({ job: e.target.value })}>
           <option value="">ทุกตำแหน่ง</option>
           {JOBS.map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
         </select>
-        <select id="f-platform" aria-label="เครื่องมือ AI" value={platform} onChange={e => setPlatform(e.target.value)}>
+        <select id="f-platform" aria-label="เครื่องมือ AI" value={platform} onChange={e => pick({ platform: e.target.value })}>
           <option value="">ทุกเครื่องมือ AI</option>
           {PLATFORMS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        <select id="f-sort" aria-label="เรียงตาม" value={sort} onChange={e => setSort(e.target.value)}>
+        <select id="f-sort" aria-label="เรียงตาม" value={sort} onChange={e => pick({ sort: e.target.value })}>
           <option value="best">ตรงที่สุด</option>
           <option value="uses">ถูกนำไปใช้บ่อย</option>
           <option value="rating">คะแนนสูงสุด</option>
           <option value="new">ใหม่ล่าสุด</option>
         </select>
-        <button className={`chip ${saved ? 'on' : ''}`} aria-pressed={saved} onClick={() => (catalog.me ? setSaved(!saved) : askSignIn('เข้าสู่ระบบเพื่อดูรายการโปรดของคุณ'))}>เฉพาะรายการโปรด</button>
+        <button className={`chip ${saved ? 'on' : ''}`} aria-pressed={saved} onClick={() => (catalog.me ? pick({ saved: !saved }) : askSignIn('เข้าสู่ระบบเพื่อดูรายการโปรดของคุณ'))}>เฉพาะรายการโปรด</button>
       </div>
       <p className="count" role="status">{shown.length} รายการ</p>
       {tags.length > 1 && (
         <div className="chips tags" role="group" aria-label="แท็ก">
-          {tags.map(t => <button key={t} className={`chip ${tag === t ? 'on' : ''}`} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)}>{t}</button>)}
+          {tags.map(t => <button key={t} className={`chip ${tag === t ? 'on' : ''}`} aria-pressed={tag === t} onClick={() => pick({ tag: tag === t ? '' : t })}>{t}</button>)}
         </div>
       )}
       {shown.length ? (
         <div ref={list}>
           <Grid items={shown.slice(0, limit)} />
-          {shown.length > limit && <p className="more"><button className="btn" onClick={() => setLimit(limit + BATCH)}>แสดงเพิ่มอีก {Math.min(BATCH, shown.length - limit)} รายการ</button></p>}
+          {shown.length > limit && <p className="more"><button className="btn" onClick={() => { grown.current = true; setView({ ...view, limit: limit + BATCH }); }}>แสดงเพิ่มอีก {Math.min(BATCH, shown.length - limit)} รายการ</button></p>}
         </div>
-      ) : (
+      ) : query && query.length < 3 && !matched.length ? <p className="note">ยังไม่พบรายการ ลองพิมพ์คำที่ยาวขึ้น</p> : (
         <div className="empty">
           <h2>ยังไม่มีรายการที่ตรงกับเงื่อนไขนี้</h2>
           <p>ลองใช้คำที่สั้นลง หรือล้างตัวกรอง ถ้ายังไม่เจอ สร้างขึ้นเองได้จากคำถาม 5 ข้อ</p>

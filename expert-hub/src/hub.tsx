@@ -12,7 +12,7 @@ export interface Hub {
   /** Runs a change, refreshes the catalog, and shows the error if it fails. */
   act(change: () => Promise<unknown>, done?: string): Promise<boolean>;
   /** Copies text and counts one use of the item. */
-  use(item: Item, text: string): Promise<void>;
+  use(item: Item, text: string, blanks?: number): Promise<void>;
   askSignIn(why: string): void;
   toggleFavorite(item: Item): void;
 }

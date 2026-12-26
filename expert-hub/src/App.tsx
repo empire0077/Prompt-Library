@@ -1,4 +1,4 @@
-import { Bookmark, ChartNoAxesColumn, Compass, House, LogOut, Moon, Package, Plus, Search, Sun, Users, X } from 'lucide-react';
+import { Bookmark, Compass, House, LogOut, Moon, Package, Plus, Search, Sun, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, categoryOf } from '../shared/categories';
 import { fromHash, itemIn, queryIn, searchPage, toHash } from '../shared/route';
@@ -43,6 +43,7 @@ export default function App() {
   const [job, setJobNow] = useState<string | null>(() => remember('job', null));
   const [recentIds, setRecentIds] = useState<number[]>(() => remember('recent', []));
   const itemSteps = useRef(stepsBack());
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined); // a search that starts once typing pauses
   const searchBox = useRef<HTMLInputElement>(null);
   const client = getClient();
   const { theme, setTheme } = useTheme();
@@ -54,6 +55,7 @@ export default function App() {
 
   useEffect(() => {
     const onHash = (e: HashChangeEvent) => {
+      clearTimeout(waiting.current);
       const next = fromHash(new URL(e.newURL).hash) || 'home'; // not the current address: two changes in a row arrive as two events
       setHash(next);
       if (itemIn(next)) { // details open on top of the page behind them
@@ -107,8 +109,17 @@ export default function App() {
   };
   /** One search is one step in the history, however many letters it takes to type. */
   const search = (q: string) => {
+    clearTimeout(waiting.current);
     setTyped(q);
-    if (searching || q.trim()) show(searchPage(q.trim()), searching);
+    const inPlace = queryIn(currentHash()) !== null;
+    if (inPlace || q.trim()) show(searchPage(q.trim()), inPlace);
+  };
+  /** While typing, results follow after a short pause and from the second letter on, so half a word is not a failed search. */
+  const typeSearch = (q: string) => {
+    if (!q.trim()) return search(q);
+    clearTimeout(waiting.current);
+    setTyped(q);
+    if (q.trim().length > 1) waiting.current = setTimeout(() => search(q), 300);
   };
   const toResults = () => document.getElementById('main')?.focus({ preventScroll: true });
   const closeItem = () => { if (stepsBack()) history.go(-stepsBack()); else show(page, true); };
@@ -129,8 +140,8 @@ export default function App() {
     async act(change, done) {
       try { await change(); await reload(); if (done) say(done); return true; } catch (e) { say((e as Error).message); return false; }
     },
-    async use(item: Item, text: string) {
-      try { await navigator.clipboard.writeText(text); say('คัดลอกแล้ว วางในเครื่องมือ AI ได้เลย'); } catch { say('เบราว์เซอร์ไม่ให้คัดลอก เลือกข้อความแล้วกด Ctrl+C แทน'); }
+    async use(item: Item, text: string, blanks = 0) {
+      try { await navigator.clipboard.writeText(text); say(blanks ? `คัดลอกแล้ว อย่าลืมเติมอีก ${blanks} ช่องใน AI` : 'คัดลอกแล้ว วางในเครื่องมือ AI ได้เลย'); } catch { say('เบราว์เซอร์ไม่ให้คัดลอก เลือกข้อความแล้วกด Ctrl+C แทน'); }
       const ids = [item.id, ...recentIds.filter(i => i !== item.id)].slice(0, 12);
       setRecentIds(ids); keep('recent', ids);
       call('POST', 'events', { type: 'use', itemId: item.id }).then(reload, () => {});
@@ -145,7 +156,7 @@ export default function App() {
   const editId = /^edit-\d+$/.test(page) ? Number(page.slice(5)) : null;
   const catSlug = page.startsWith('cat-') ? page.slice(4) : '';
   const browse = searching || page === 'explore' || page === 'skills' || !!catSlug;
-  const nav = [['home', 'หน้าแรก', House], ['explore', 'สำรวจ', Compass], ['skills', 'Skills', Package], ['workforce', 'AI Workforce', Users], ['mine', 'ของฉัน', Bookmark], ['insights', 'สถิติ', ChartNoAxesColumn]] as const;
+  const nav = [['home', 'หน้าแรก', House], ['explore', 'สำรวจ', Compass], ['skills', 'Skills', Package], ['workforce', 'AI Workforce', Users], ['mine', 'ของฉัน', Bookmark]] as const;
   const cats = CATEGORIES.filter(c => catalog.items.some(i => i.category === c.slug));
 
   return (
@@ -154,7 +165,7 @@ export default function App() {
       <header className="top">
         <Logo />
         <form className={`search ${past || page !== 'home' ? '' : 'late'}`} role="search" onSubmit={e => { e.preventDefault(); search(typed); if (typed.trim()) toResults(); }}><Search size={18} aria-hidden="true" />
-          <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={typed} onChange={e => search(e.target.value)} autoComplete="off" />
+          <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={typed} onChange={e => typeSearch(e.target.value)} autoComplete="off" />
           {typed && <button type="button" onClick={() => { search(''); searchBox.current?.focus(); }} aria-label="ล้างคำค้น"><X size={16} /></button>}
         </form>
         <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{k === 'workforce' ? <><span className="long">{name}</span><span className="short">ทีม AI</span></> : name}</a>)}</nav>
@@ -163,10 +174,12 @@ export default function App() {
         </nav>
         <span className="spacer" />
         <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
+        <div className="account">
         <a className="btn small" href="#create" aria-label="สร้าง"><Plus size={18} />สร้าง</a>
         {catalog.me
           ? <button className="btn small signout" aria-label="ออกจากระบบ" title={catalog.me.name} onClick={async () => { await client.signOut(); await reload(); say('ออกจากระบบแล้ว'); }}><LogOut size={18} aria-hidden="true" />ออกจากระบบ</button>
           : <button className="btn small main" onClick={client.signIn}>เข้าสู่ระบบ</button>}
+        </div>
       </header>
 
       <aside className="modes" aria-label="โหมดสี">
