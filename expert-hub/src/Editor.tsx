@@ -1,17 +1,18 @@
 import { Plus, Trash2, Upload } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CATEGORIES, PLATFORMS } from '../shared/categories';
-import { bracketsToSlots, emptyContent, fieldsOf, MAX_TAGS, skillMeta, tagProblem, unnamed } from '../shared/content';
+import { bracketsToSlots, emptyContent, isCode, renameField, skillExtras, skillMeta, skillProblem, tagProblem, unnamed } from '../shared/content';
 import { MAX_FILES, MAX_FILES_BYTES, MAX_JSON_TEXT, MAX_SKILL_TEXT, sizeText } from '../shared/files';
 import { readFlow, readJson } from '../shared/flow';
 import { generate, LIMITS, OUTPUTS, type Brief } from '../shared/generate';
 import { risksIn } from '../shared/risks';
 import { BLANK, secretsInJson, secretsInText, withoutSecrets, type Finding } from '../shared/secrets';
 import { TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
-import { ITEM_TYPES, type Approval, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step } from '../shared/types';
+import { ITEM_TYPES, type Approval, type Block, type BlockKind, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step, type Variable } from '../shared/types';
 import { call, forget, getClient, keep, remember } from './client';
 import { TYPE_ICONS } from './Cover';
 import { Quality } from './Detail';
+import { Tags, UsageForm, Variables } from './EditorParts';
 import { Files, FlowView, Risks } from './FileView';
 import { go, useHub } from './hub';
 import { openSkill } from './zip';
@@ -34,7 +35,8 @@ const starter = (type: ItemType): ItemInput => ({
     blocks: type === 'skill' ? [{ name: 'SKILL.md', text: SKILL_TEMPLATE }]
       : type === 'agent' ? [{ name: 'บทบาท', text: '' }, { name: 'วิธีทำงาน', text: '' }, { name: 'ข้อจำกัด', text: '' }]
       : type === 'json' ? [{ name: 'JSON', text: '' }]
-      : type === 'prompt' ? [{ name: '', text: '' }] : [],
+      : type === 'prompt' ? [{ name: 'บทบาท', kind: 'system', text: '' }, { name: 'งานที่ให้ทำ', kind: 'user', text: 'กรุณาวิเคราะห์ข้อความ: {input_text}' }] : [],
+    variables: type === 'prompt' ? [{ name: 'input_text', label: 'ข้อความเข้า', placeholder: 'เช่น บันทึกสรุปงาน...', required: true }] : [],
     steps: type === 'workflow' || type === 'team' ? [blankStep(), blankStep(), { ...blankStep(), by: 'human' }] : [],
     roles: type === 'team' ? [blankRole(), blankRole()] : [],
   },
@@ -59,6 +61,7 @@ export default function Editor({ id }: { id: number | null }) {
   const [badFile, setBadFile] = useState('');
   const [opened, setOpened] = useState('');
   const [kept, setKept] = useState(true);
+  const spot = useRef<{ id: string; at: number } | null>(null); // where the person was last writing
   const start = useRef<Work | null>(null); // the form before anything was typed
   const me = hub.catalog.me?.id;
   const key = `draft-${me}-${id ?? 'new'}`;
@@ -100,7 +103,7 @@ export default function Editor({ id }: { id: number | null }) {
         <div className="choices">
           {ITEM_TYPES.map(t => {
             const Icon = TYPE_ICONS[t];
-            return <button key={t} onClick={() => { start.current = { draft: starter(t), tags: '', brief: blankBrief(), asking: t === 'prompt', version: 0 }; open(start.current); }}><Icon size={30} /><b>{TYPE_NAMES[t]}</b><span>{TYPE_ABOUT[t]}</span></button>;
+            return <button key={t} onClick={() => { start.current = { draft: starter(t), tags: '', brief: blankBrief(), asking: false, version: 0 }; open(start.current); }}><Icon size={30} /><b>{TYPE_NAMES[t]}</b><span>{TYPE_ABOUT[t]}</span></button>;
           })}
         </div>
       </div>
@@ -115,14 +118,32 @@ export default function Editor({ id }: { id: number | null }) {
   };
   /** Before new content takes the place of what the person wrote. */
   const mayReplace = async () => {
-    const written = draft.content.blocks.some(b => b.text.trim() && b.text !== SKILL_TEMPLATE);
+    const written = draft.content.blocks.some((b, i) => b.text.trim() && b.text !== starter(draft.type).content.blocks[i]?.text);
     return !written || hub.confirm({ title: 'เขียนทับเนื้อหาเดิม?', note: 'เนื้อหาที่เขียนไว้ในฟอร์มจะถูกแทนที่', yes: 'เขียนทับ' });
   };
   const setContent = (patch: Partial<Content>) => set({ content: { ...draft.content, ...patch } });
   const { blocks, steps, roles } = draft.content;
-  const slots = fieldsOf(draft.type, draft.content);
-  const setLabel = (name: string, label: string) =>
-    setContent({ variables: [...draft.content.variables.filter(v => v.name !== name), { ...draft.content.variables.find(v => v.name === name), name, label }] });
+  const parted = draft.type === 'prompt' || draft.type === 'agent';
+  const setVariable = (name: string, patch: Partial<Variable>) => {
+    const all = draft.content.variables;
+    setContent({ variables: all.some(v => v.name === name) ? all.map(v => (v.name === name ? { ...v, ...patch } : v)) : [...all, { name, ...patch }] });
+  };
+  const removeVariable = async (name: string, times: number) => {
+    const code = isCode(draft.type);
+    if (times && !code && !await hub.confirm({ title: `ลบตัวแปร ${name}?`, note: `{${name}} ในคำสั่งจะกลายเป็นคำธรรมดา`, yes: 'ลบตัวแปร', mild: true })) return;
+    set({ content: code ? { ...draft.content, variables: draft.content.variables.filter(v => v.name !== name) } : renameField(draft.content, name, null) });
+  };
+  /** Puts a blank where the person was last writing, or at the end of the last part. */
+  const insert = (name: string) => {
+    const [, list, n] = /^(btext|sprompt|rprompt)-(\d+)$/.exec(spot.current?.id ?? '') ?? [];
+    const put = (text: string, at = text.length) => `${text.slice(0, at)}{${name}}${text.slice(at)}`;
+    const on = <T,>(all: T[], key: keyof T, i: number, at?: number) => all.map((x, k) => (k === i ? { ...x, [key]: put(String(x[key] ?? ''), at) } : x));
+    const at = spot.current?.at;
+    if (list === 'btext' && blocks[+n]) return setContent({ blocks: on(blocks, 'text', +n, at) });
+    if (list === 'sprompt' && steps[+n]) return setContent({ steps: on(steps, 'prompt', +n, at) });
+    if (list === 'rprompt' && roles[+n]) return setContent({ roles: on(roles, 'prompt', +n, at) });
+    setContent(blocks.length ? { blocks: on(blocks, 'text', blocks.length - 1) } : { steps: on(steps, 'prompt', 0) });
+  };
 
   const tagList = tags.split(',').map(t => t.trim()).filter(Boolean);
   const badTags = tagProblem(tagList);
@@ -136,6 +157,8 @@ export default function Editor({ id }: { id: number | null }) {
       const read = readJson(text);
       if ('problem' in read) { setError(read.problem); return document.getElementById('btext-0')?.focus(); }
     }
+    const lost = isCode(draft.type) && draft.content.variables.some(v => !v.name.trim() && (v.label || v.placeholder));
+    if (lost) { setError('มีค่าที่ต้องเปลี่ยนที่ยังไม่ได้ระบุข้อความในไฟล์'); return document.getElementById(`vname-${draft.content.variables.findIndex(v => !v.name.trim())}`)?.focus(); }
     const secrets = secretsOf(draft.type, text);
     if (secrets.length && !await hub.confirm({
       title: `ยังมีข้อมูลที่อาจเป็นความลับ ${secrets.length} จุด`,
@@ -177,7 +200,9 @@ export default function Editor({ id }: { id: number | null }) {
         if (!tags.trim() && flow.app) setTags(flow.app);
       } else {
         const meta = skillMeta(text);
-        set({ title: draft.title || meta.name, summary: draft.summary || meta.description, content: { ...content, blocks: [{ name: 'SKILL.md', text }], ...(files.length && { files }) } });
+        const { requires, license } = skillExtras(text);
+        const usage = { ...(requires && { requires }), ...(license && { license }), ...content.usage };
+        set({ title: draft.title || meta.name, summary: draft.summary || meta.description, content: { ...content, ...(Object.keys(usage).length && { usage }), blocks: [{ name: 'SKILL.md', text }], ...(files.length && { files }) } });
       }
       setOpened(`เปิด ${file.name} แล้ว ยังไม่ได้บันทึก${left ? ` ข้าม ${left} ไฟล์ที่อยู่นอกโฟลเดอร์ของ skill หรือใช้ชื่อไม่ได้` : ''}`);
     } catch (e) { setBadFile((e as Error).message); }
@@ -185,6 +210,39 @@ export default function Editor({ id }: { id: number | null }) {
 
   const nameProps = (field: string) => ({ id: field, 'aria-invalid': problem?.field === field || undefined, 'aria-describedby': problem?.field === field ? 'name-problem' : undefined });
   const nameProblem = (field: string) => problem?.field === field && <p className="error" id="name-problem" role="alert">{problem.text}</p>;
+
+  const leave = () => {
+    if (remember<Work | null>(key, null)) hub.say('ยังไม่ได้บันทึก เก็บร่างไว้ให้แล้ว กลับมาเขียนต่อได้');
+    go(id === null ? 'home' : `item-${id}`);
+  };
+
+  const about = (
+    <>
+      <label htmlFor="title"><span>ชื่อหัวข้อ <small>(จำเป็น)</small></span><input id="title" required maxLength={200} placeholder={isCode(draft.type) ? undefined : 'เช่น [ฝ่ายจัดหา] สรุปหลักเกณฑ์การยื่นซองสอบ TOR'} value={draft.title} onChange={e => set({ title: e.target.value })} /></label>
+      <label htmlFor="summary">รายละเอียดคำอธิบาย<textarea id="summary" maxLength={1000} placeholder="ช่วยทำอะไร เหมาะกับใคร" value={draft.summary} onChange={e => set({ summary: e.target.value })} /></label>
+      <div className="pair sorting">
+        <div>
+          <label htmlFor="category"><span>หมวดหมู่หลัก <small>(จำเป็น)</small></span><select id="category" required value={draft.category} onChange={e => set({ category: e.target.value })}>
+            <option value="">เลือกหมวดหมู่</option>{CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
+          <Tags tags={tagList} category={draft.category} problem={badTags} onChange={all => { setTags(all.join(', ')); setError(''); }} />
+        </div>
+        <div>
+          {draft.type !== 'json' && <div role="group" aria-label="AI ที่แนะนำ">
+            <span className="label">AI ที่แนะนำ</span>
+            <div className="chips">{PLATFORMS.map(p => {
+              const on = draft.platforms.includes(p.id);
+              return <button type="button" key={p.id} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ platforms: on ? draft.platforms.filter(x => x !== p.id) : [...draft.platforms, p.id] })}>{p.name}</button>;
+            })}</div>
+          </div>}
+          <div role="radiogroup" aria-label="ขอบเขตการแชร์">
+            <span className="label">ขอบเขตการแชร์</span>
+            <label className="check"><input type="radio" name="vis" checked={draft.visibility === 'private'} onChange={() => set({ visibility: 'private' })} />เฉพาะฉันคนเดียว</label>
+            <label className="check"><input type="radio" name="vis" checked={draft.visibility === 'public'} onChange={() => set({ visibility: 'public' })} />แชร์ให้ทุกคน รวมถึงคนที่ไม่ได้เข้าสู่ระบบ</label>
+          </div>
+        </div>
+      </div>
+    </>
+  );
 
   return (
     <div className="page editor">
@@ -195,9 +253,8 @@ export default function Editor({ id }: { id: number | null }) {
       {asking ? (
         <Interview brief={brief} setBrief={setBrief} onSkip={() => setAsking(false)} onDone={async b => { if (!await mayReplace()) return; set({ title: draft.title || b.task, content: { ...emptyContent(), blocks: generate(b) } }); setAsking(false); }} />
       ) : (
-        <form onSubmit={e => { e.preventDefault(); save(); }}>
-          <div className="main-col">
-            {draft.type === 'prompt' && id === null && <button type="button" className="btn small" onClick={() => setAsking(true)}>ให้ช่วยสร้างจากคำถาม 5 ข้อ</button>}
+        <form onSubmit={e => { e.preventDefault(); save(); }} onBlur={e => { const box = e.target as Element; if (box instanceof HTMLTextAreaElement) spot.current = { id: box.id, at: box.selectionStart }; }}>
+            {!isCode(draft.type) && about}
             {draft.type === 'skill' && <p className="note">วางข้อความในช่องด้านล่าง หรือเปิดไฟล์ SKILL.md หรือ .zip ที่มีไฟล์ประกอบ (ไม่เกิน {MAX_FILES} ไฟล์ รวม {sizeText(MAX_FILES_BYTES)})</p>}
             {draft.type === 'json' && <p className="note">วางข้อความในช่องด้านล่าง หรือเปิดไฟล์ .json ที่ส่งออกจากโปรแกรม ใน n8n กดเมนู ⋯ มุมขวาบน แล้วเลือก Download</p>}
             {(draft.type === 'skill' || draft.type === 'json') && (
@@ -237,14 +294,17 @@ export default function Editor({ id }: { id: number | null }) {
             })}
             {(draft.type === 'workflow' || draft.type === 'team') && steps.length < 20 && <Add onClick={() => setContent({ steps: [...steps, blankStep()] })}>เพิ่มขั้นตอน</Add>}
 
+            {!isCode(draft.type) && blocks.length > 0 && <div className="part-head"><h2>คำสั่ง</h2>{draft.type === 'prompt' && id === null && <button type="button" className="btn small" onClick={() => setAsking(true)}>ให้ช่วยเขียนจากคำถาม 5 ข้อ</button>}</div>}
             {blocks.map((b, i) => {
-              const edit = (p: { name?: string; text?: string }) => setContent({ blocks: blocks.map((x, n) => (n === i ? { ...x, ...p } : x)) });
+              const edit = (p: Partial<Block>) => setContent({ blocks: blocks.map((x, n) => (n === i ? { ...x, ...p } : x)) });
               return (
-                <fieldset key={i}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : draft.type === 'json' ? 'ข้อความ JSON' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}{blocks.length === 1 && <small> (จำเป็น)</small>}</legend>
-                  {blocks.length > 1 && <div className="row"><label>ชื่อส่วน<input id={`bname-${i}`} maxLength={80} value={b.name} onChange={e => edit({ name: e.target.value })} /></label>
-                    <Remove onClick={() => setContent({ blocks: blocks.filter((_, n) => n !== i) })} /></div>}
-                  <textarea id={`btext-${i}`} className={`${blocks.length > 1 ? '' : 'long-text'} ${draft.type === 'skill' || draft.type === 'json' ? 'code' : ''}`} aria-label="เนื้อหา" spellCheck={draft.type !== 'json'}
-                    placeholder={draft.type === 'json' ? 'วาง JSON ที่นี่' : 'ใส่ {ชื่อข้อมูล} ตรงที่อยากให้ผู้ใช้เติมเอง'} value={b.text} onChange={e => edit({ text: e.target.value })} />
+                <fieldset key={i} className={b.kind}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : draft.type === 'json' ? 'ข้อความ JSON' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}{blocks.length === 1 && <small> (จำเป็น)</small>}</legend>
+                  {parted && <div className="row"><label className="who">ชนิด<select id={`bkind-${i}`} value={b.kind ?? ''} onChange={e => edit({ kind: (e.target.value || undefined) as BlockKind | undefined })}>
+                      {!b.kind && <option value="">ไม่ระบุ</option>}<option value="system">System (บทบาทและกติกา)</option><option value="user">User (งานที่ให้ทำ)</option></select></label>
+                    <label>ชื่อส่วน<input id={`bname-${i}`} maxLength={80} value={b.name} onChange={e => edit({ name: e.target.value })} /></label>
+                    <Remove disabled={blocks.length < 2} onClick={() => setContent({ blocks: blocks.filter((_, n) => n !== i) })} /></div>}
+                  <textarea id={`btext-${i}`} className={`${blocks.length > 1 ? '' : 'long-text'} ${draft.type === 'skill' || draft.type === 'json' ? 'code' : ''}`} aria-label={blocks.length > 1 ? `เนื้อหาส่วน ${b.name || i + 1}` : 'เนื้อหา'} spellCheck={draft.type !== 'json'}
+                    placeholder={draft.type === 'json' ? 'วาง JSON ที่นี่' : b.kind === 'system' ? 'เช่น คุณคือผู้เชี่ยวชาญ...' : 'ใส่ {ชื่อตัวแปร} ตรงที่อยากให้ผู้ใช้เติมเอง'} value={b.text} onChange={e => edit({ text: e.target.value })} />
                 </fieldset>
               );
             })}
@@ -257,43 +317,24 @@ export default function Editor({ id }: { id: number | null }) {
             {(draft.type === 'skill' || draft.type === 'json') && <Checked type={draft.type} content={draft.content} saved={id !== null} waits={hub.catalog.me.role !== 'admin'} onText={text => setContent({ blocks: [{ ...blocks[0], text }] })} />}
             {(draft.type === 'prompt' || draft.type === 'agent') && (
               <div className="row">
-                {blocks.length < 20 && <Add onClick={() => setContent({ blocks: [...blocks, { name: '', text: '' }] })}>เพิ่มส่วน</Add>}
+                {blocks.length < 20 && <Add onClick={() => setContent({ blocks: [...blocks, { name: '', text: '', kind: 'user' }] })}>เพิ่มส่วน</Add>}
                 {blocks.some(b => bracketsToSlots(b.text) !== b.text) && <button type="button" className="btn small" onClick={() => setContent({ blocks: blocks.map(b => ({ ...b, text: bracketsToSlots(b.text) })) })}>เปลี่ยน [วงเล็บ] เป็นช่องให้เติม</button>}
               </div>
             )}
-            {slots.length > 0 && (
-              <fieldset><legend>ช่องที่ผู้ใช้ต้องเติม</legend>
-                {slots.map((v, i) => <label key={v.name} htmlFor={`label-${i}`} className="slot"><mark>{v.name}</mark><input id={`label-${i}`} placeholder="ชื่อที่ผู้ใช้เห็น (ไม่บังคับ)" value={v.label ?? ''} onChange={e => setLabel(v.name, e.target.value)} /></label>)}
-              </fieldset>
-            )}
+            <Variables type={draft.type} content={draft.content} onSet={setVariable} onInsert={insert} onRemove={removeVariable}
+              onRename={(from, to) => (isCode(draft.type) ? setVariable(from, { name: to }) : set({ content: renameField(draft.content, from, to) }))}
+              onAdd={name => setContent({ variables: [...draft.content.variables, { name, label: '', placeholder: '', required: true }] })} />
+            {isCode(draft.type) && about}
+            {isCode(draft.type) && <UsageForm type={draft.type} usage={draft.content.usage} onChange={usage => setContent({ usage })} />}
             <label htmlFor="sample">ตัวอย่างผลลัพธ์<small>ให้คนอื่นเห็นก่อนใช้งาน ลบข้อมูลจริงหรือความลับออกก่อน</small>
               <textarea id="sample" value={draft.sample} onChange={e => set({ sample: e.target.value })} /></label>
-          </div>
-
-          <aside>
-            <label htmlFor="title"><span>ชื่อ <small>(จำเป็น)</small></span><input id="title" required maxLength={200} value={draft.title} onChange={e => set({ title: e.target.value })} /></label>
-            <label htmlFor="summary">ช่วยทำอะไร<textarea id="summary" maxLength={1000} value={draft.summary} onChange={e => set({ summary: e.target.value })} /></label>
-            <label htmlFor="category"><span>หมวดหมู่ <small>(จำเป็น)</small></span><select id="category" required value={draft.category} onChange={e => set({ category: e.target.value })}>
-              <option value="">เลือกหมวดหมู่</option>{CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
-            <label htmlFor="tags">แท็ก<small>คั่นด้วยจุลภาค ไม่เกิน {MAX_TAGS} แท็ก</small><input id="tags" value={tags} aria-invalid={!!badTags || undefined} aria-describedby={badTags ? 'tags-problem' : undefined} onChange={e => setTags(e.target.value)} /></label>
-            {badTags && <p className="error" id="tags-problem" role="alert">{badTags}</p>}
-            {draft.type !== 'json' && <div role="group" aria-label="ใช้กับ AI">
-              <span className="label">ใช้กับ AI</span>
-              <div className="chips">{PLATFORMS.map(p => {
-                const on = draft.platforms.includes(p.id);
-                return <button type="button" key={p.id} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ platforms: on ? draft.platforms.filter(x => x !== p.id) : [...draft.platforms, p.id] })}>{p.name}</button>;
-              })}</div>
-            </div>}
-            <div role="radiogroup" aria-label="ใครเห็นได้">
-              <span className="label">ใครเห็นได้</span>
-              <label className="check"><input type="radio" name="vis" checked={draft.visibility === 'private'} onChange={() => set({ visibility: 'private' })} />เฉพาะฉัน</label>
-              <label className="check"><input type="radio" name="vis" checked={draft.visibility === 'public'} onChange={() => set({ visibility: 'public' })} />แชร์ให้ทุกคน รวมถึงคนที่ไม่ได้เข้าสู่ระบบ</label>
-            </div>
             {id !== null && <label htmlFor="note">แก้อะไรในครั้งนี้<input id="note" maxLength={200} value={draft.note} onChange={e => set({ note: e.target.value })} /></label>}
             <Quality type={draft.type} content={draft.content} sample={draft.sample} />
-            {error && <p className="error" role="alert">{error}</p>}
-            <button className="btn main" disabled={busy}>{busy ? 'กำลังบันทึก' : 'บันทึก'}</button>
-          </aside>
+            <div className="save-bar">
+              {error && <p className="error" role="alert">{error}</p>}
+              <button type="button" className="btn" onClick={leave}>ยกเลิก</button>
+              <button className="btn main" disabled={busy}>{busy ? 'กำลังบันทึก' : 'บันทึก'}</button>
+            </div>
         </form>
       )}
     </div>
@@ -308,11 +349,13 @@ function Checked({ type, content, saved, waits, onText }: { type: ItemType; cont
   const text = useDeferredValue(content.blocks[0]?.text ?? '');
   const flow = useMemo(() => { const read = type === 'json' ? readJson(text) : null; return read && ('value' in read ? readFlow(read.value) : read.problem); }, [type, text]);
   const secrets = useMemo(() => secretsOf(type, text), [type, text]);
-  const risks = useMemo(() => (text === SKILL_TEMPLATE && !content.files ? [] : risksIn(type, { ...content, blocks: [{ name: '', text }] })), [type, text, content.files]);
+  const wrong = useMemo(() => (type === 'skill' ? skillProblem(text) : null), [type, text]);
+  const risks = useMemo(() => (text === SKILL_TEMPLATE && !content.files ? [] : risksIn(type, { ...content, blocks: [{ name: '', text }] })), [type, text, content.files, content.variables, content.usage]);
   if (!text.trim() || text === SKILL_TEMPLATE) return null;
   if (typeof flow === 'string') return <p className="error" role="status">{flow}</p>;
   return (
     <>
+      {wrong && <p className="note missing" role="status">{wrong} ถ้าไม่แก้ เครื่องมือ AI อาจไม่รับ skill นี้</p>}
       {secrets.length > 0 && (
         <section className="secrets" id="secrets" tabIndex={-1} aria-label="ข้อมูลที่อาจเป็นความลับ">
           <h2>พบข้อมูลที่อาจเป็นความลับ {secrets.length} จุด</h2>

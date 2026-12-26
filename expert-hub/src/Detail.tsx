@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { categoryOf, cautionFor, jobsFor, PLATFORMS } from '../shared/categories';
 import { fromBase64 } from '../shared/files';
 import { flowIn, type Flow } from '../shared/flow';
-import { compile, fieldsOf, skillMeta } from '../shared/content';
+import { compile, fieldsOf, isCode, skillExtras, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
 import { samplePicture } from '../shared/samplePictures';
 import { cardText, similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
+import { usageFields } from '../shared/usage';
 import type { Content, Item, ItemDetail, Risk, Variable } from '../shared/types';
 import { Held, held, Withdraw } from './Approval';
 import { call, filled, getClient, keepFilled } from './client';
@@ -29,7 +30,7 @@ export function Stars({ value, onPick }: { value: number; onPick?: (n: number) =
   );
 }
 
-/** Shows the blanks that are still empty in yellow, the same yellow as on the covers. */
+/** Shows the blanks that are still empty in the same colour as on the covers. */
 const Marked = ({ text, blanks }: { text: string; blanks: Variable[] }) => {
   const open = new Map(blanks.map(b => [`{${b.name}}`, b.label || b.name]));
   return <>{text.split(/(\{[^{}\n]{1,62}\})/g).map((part, i) => (open.has(part) ? <mark key={i}>{open.get(part)}</mark> : part))}</>;
@@ -189,13 +190,24 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
   const files = content.files ?? [];
   const skillName = isSkill ? skillMeta(content.blocks[0]?.text ?? '').name : '';
 
+  const code = isCode(item.type);
+  const blanksIn = (body: string) => blanks.filter(f => body.includes(code ? f.name : `{${f.name}}`));
+  const mayLeave = async (body: string) => {
+    const needed = blanksIn(body).filter(f => f.required);
+    if (!needed.length || await hub.confirm({ title: `ยังไม่ได้กรอกช่องที่จำเป็น ${needed.length} ช่อง`, note: needed.map(f => f.label || f.name).join(', '), yes: 'ใช้ทั้งที่ยังว่าง', no: 'กลับไปกรอก', mild: true })) return true;
+    setView('text');
+    setTimeout(() => document.getElementById(`v-${fields.indexOf(needed[0])}`)?.focus());
+    return false;
+  };
   const copy = async (what: string, body: string) => {
-    if (!await hub.use(item, body, blanks.filter(f => body.includes(`{${f.name}}`)).length)) return;
+    if (!await mayLeave(body) || !await hub.use(item, body, blanksIn(body).length)) return false;
     setCopied(what);
     setTimeout(() => setCopied(''), 2500);
+    return true;
   };
   const [packing, setPacking] = useState(false);
   const save = async () => {
+    if (!await mayLeave(text)) return;
     setPacking(true);
     try {
       let done: boolean;
@@ -219,6 +231,10 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
       <span>{copied === 'all' ? 'คัดลอกแล้ว' : isSkill ? 'คัดลอก skill' : isJson ? 'คัดลอก JSON' : item.type === 'prompt' ? 'คัดลอก prompt' : 'คัดลอกทั้งชุด'}{blanks.length > 0 && <small> ยังว่าง {blanks.length} ช่อง</small>}</span>
     </button>
   );
+  // Tools with a box of their own for system instructions take the two halves apart.
+  const side = (kind: 'system' | 'user') => compile(item.type, item.title, { ...content, blocks: content.blocks.filter(b => b.kind === kind) }, values);
+  const sides = content.blocks.some(b => b.kind === 'system') && content.blocks.some(b => b.kind === 'user') && content.blocks.every(b => b.kind)
+    ? [['system', 'เฉพาะ System', side('system')], ['user', 'เฉพาะ User', side('user')]] as const : null;
   const platforms = PLATFORMS.filter(p => item.platforms.includes(p.id));
 
   return (
@@ -248,16 +264,18 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
       )}
 
       {flow && <section aria-label="ไฟล์นี้ทำอะไร"><h2>ไฟล์นี้ทำอะไร</h2><FlowView flow={flow} /></section>}
+      {code && <Before type={item.type} content={content} />}
       {files.length > 0 && <section aria-label="ไฟล์ใน skill นี้"><h2>ไฟล์ประกอบ</h2><Files files={files} /></section>}
       {(isSkill || isJson || risks.length > 0) && <Risks risks={risks} of={item.type} />}
 
       <div className={`composer ${fields.length ? '' : 'wide'} ${view === 'sample' && picture ? 'pictured' : ''}`}>
         {fields.length > 0 && (
           <div className="fields">
-            <h2>เติมข้อมูลของคุณ</h2>
+            <h2>{code ? 'เปลี่ยนเป็นค่าของคุณ' : 'เติมข้อมูลของคุณ'}</h2>
+            {code && <p className="note">ระบบแทนค่าในไฟล์ให้ก่อนคัดลอกหรือดาวน์โหลด ค่าอยู่ในเบราว์เซอร์นี้เท่านั้น อย่าใส่รหัสผ่านหรือ API key</p>}
             {fields.map((f, i) => (
               <label key={f.name} htmlFor={`v-${i}`}>
-                <span>{f.label || f.name.replace(/_/g, ' ')}</span>
+                <span>{f.label || f.name.replace(/_/g, ' ')}{f.required && <small> (จำเป็น)</small>}</span>
                 {f.help && <small>{f.help}</small>}
                 <textarea id={`v-${i}`} rows={fields.length > 4 ? 1 : 2} placeholder={f.placeholder} value={values[f.name] ?? ''}
                   onChange={e => type(f.name, e.target.value)} />
@@ -278,26 +296,43 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
               <button className="btn" disabled={packing} onClick={save}><Download size={18} />ดาวน์โหลด {isSkill ? '.zip' : isJson ? '.json' : '.md'}</button>
             )}
           </div>
-          {view === 'text' ? <pre tabIndex={0} className={isJson ? 'code' : undefined}>{isJson ? text.slice(0, SHOWN) : <Marked text={text} blanks={blanks} />}</pre>
+          {sides && view === 'text' && <div className="row sides"><span>คัดลอกแยก</span>{sides.map(([kind, name, body]) => <button key={kind} type="button" className="btn small" onClick={() => copy(kind, body)}>{copied === kind ? <Check size={16} /> : <Copy size={16} />}{copied === kind ? 'คัดลอกแล้ว' : name}</button>)}</div>}
+          {view === 'text' ? <pre tabIndex={0} className={isJson ? 'code' : undefined}>{isJson ? text.slice(0, SHOWN) : <Marked text={text} blanks={code ? [] : blanks} />}</pre>
             : picture && !asText
               ? <div className={`shot ${picture.artwork ? 'artwork' : ''}`} tabIndex={0} role="region" aria-label="ภาพตัวอย่างผลลัพธ์ เลื่อนดูได้"><img src={picture.src} width={picture.width} height={picture.height} alt="ภาพผลลัพธ์ฉบับเต็ม อ่านเนื้อหาเดียวกันได้ที่ปุ่มอ่านแบบข้อความ" /></div>
               : <pre tabIndex={0} className="sample">{sample}</pre>}
           {view === 'sample' && picture && <button className="btn small as-text" onClick={() => setAsText(!asText)}>{asText ? 'ดูแบบภาพ' : 'อ่านแบบข้อความ'}</button>}
           {isJson && view === 'text' && text.length > SHOWN && <p className="note">แสดงเฉพาะส่วนต้นของไฟล์ ปุ่มคัดลอกและดาวน์โหลดได้ทั้งไฟล์</p>}
-          {blanks.length > 0 && <p className="note">เหลือช่องสีเหลือง {blanks.length} ช่อง เติมที่นี่หรือไปเติมใน AI ก็ได้</p>}
+          {code && blanks.length > 0 && <p className="note">ยังไม่ได้เปลี่ยน {blanks.length} ค่า กรอกที่นี่หรือไปแก้ในโปรแกรมก็ได้</p>}
+          {!code && blanks.length > 0 && <p className="note">ยังว่าง {blanks.length} ช่อง เติมที่นี่หรือไปเติมใน AI ก็ได้</p>}
           {isSkill
             ? <p className="note">วิธีติดตั้ง: ดาวน์โหลด .zip แล้วเพิ่มในหน้า Skills ของเครื่องมือ AI ที่รองรับ{files.length ? ' ปุ่มคัดลอกได้เฉพาะข้อความใน SKILL.md ไม่รวมไฟล์ประกอบ' : ' หรือวางเนื้อหาในแชตเพื่อใช้ครั้งเดียว'}</p>
             : isJson ? <p className="note">{flow?.app === 'n8n' ? 'วิธีใช้: เปิด workflow ใหม่ใน n8n กดเมนู ⋯ มุมขวาบน เลือก Import from File หรือวางข้อความลงบนพื้นที่ว่างได้เลย แล้วเชื่อมบัญชีของคุณในแต่ละขั้นตอน' : 'วิธีใช้: นำเข้าไฟล์นี้ในโปรแกรมที่ใช้สร้าง แล้วเชื่อมบัญชีของคุณเอง'} ลองกับข้อมูลทดสอบก่อนเปิดใช้งานจริง</p>
             : platforms.length > 0 && (
               <div className="open">
                 <span>คัดลอกแล้วเปิด</span>
-                {platforms.map(p => <a key={p.id} className="btn small" href={p.url} target="_blank" rel="noreferrer" onClick={() => { copy('all', text); }}>{p.name}<ExternalLink size={14} aria-hidden="true" /></a>)}
+                {platforms.map(p => <a key={p.id} className="btn small" href={p.url} target="_blank" rel="noreferrer" onClick={async e => {
+                  if (!blanks.some(f => f.required)) { copy('all', text); return; }
+                  e.preventDefault(); // the question comes first, then the tool
+                  if (await copy('all', text)) window.open(p.url, '_blank', 'noopener');
+                }}>{p.name}<ExternalLink size={14} aria-hidden="true" /></a>)}
               </div>
             )}
         </div>
       </div>
     </section>
   );
+}
+
+/** What the author says about a skill or an automation, and what its own file says. */
+function Before({ type, content }: { type: Item['type']; content: Content }) {
+  const file = type === 'skill' ? skillExtras(content.blocks[0]?.text ?? '') : null;
+  const said = { ...content.usage, requires: content.usage?.requires || file?.requires, license: content.usage?.license || file?.license };
+  const rows = [
+    ...usageFields(type).map(f => [f.label, said[f.key]]),
+    ['เวอร์ชันในไฟล์', file?.version], ['เครื่องมือที่ขอใช้', file?.tools],
+  ].filter((row): row is [string, string] => !!row[1]);
+  return rows.length > 0 && <section aria-label="ข้อมูลก่อนใช้งาน"><h2>ข้อมูลก่อนใช้งาน</h2><dl className="before">{rows.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl></section>;
 }
 
 function SaveTo({ item }: { item: Item }) {

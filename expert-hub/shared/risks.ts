@@ -1,3 +1,4 @@
+import { isCode } from './content';
 import { isScript } from './files';
 import { readJson } from './flow';
 import type { Content, ItemType, Risk } from './types';
@@ -108,7 +109,7 @@ function risksInJson(value: unknown): Risk[] {
  * What an AI would read when somebody uses a prompt, an assistant, a workflow or a team.
  * Text about code is ordinary there, so only the strong rules for code count.
  */
-function risksInPrompt({ blocks, variables, steps, roles }: Content): Risk[] {
+function risksInPrompt({ blocks, variables, steps, roles, usage }: Content): Risk[] {
   // The page shows these texts as they are, so a comment in them is not hidden from anyone.
   const rules = [...ORDERS.filter(r => r !== COMMENT), ...PLACES, ...CODE.filter(r => r.strong)];
   const look = (part: string, ...texts: (string | undefined)[]) => {
@@ -120,14 +121,17 @@ function risksInPrompt({ blocks, variables, steps, roles }: Content): Risk[] {
     ...roles.flatMap((r, i) => look(`บทบาท ${r.name || i + 1}`, r.name, r.duty, r.prompt)),
     ...steps.flatMap((s, i) => look(`ขั้นที่ ${i + 1}`, s.title, s.prompt, s.output)),
     ...variables.flatMap(v => look(`ช่อง ${v.label || v.name}`, v.name, v.label, v.help, v.placeholder, v.value)),
+    ...Object.values(usage ?? {}).flatMap(said => look('ข้อมูลก่อนใช้งาน', said)),
   ]);
 }
 
 /** Everything found in an item. Files were looked at when they were saved. */
 export function risksIn(type: ItemType, content: Content): Risk[] {
   const text = content.blocks.map(b => b.text).join('\n');
-  if (type === 'skill') return sorted([...scan(text, [...ORDERS, ...PLACES, ...CODE], line => `SKILL.md บรรทัด ${line}`), ...(content.files ?? []).flatMap(f => f.risks ?? [])]);
+  // What the author wrote around the file is read by people and AI alike, so it is checked as a prompt is.
+  const around = isCode(type) ? risksInPrompt({ ...content, blocks: [] }) : [];
+  if (type === 'skill') return sorted([...around, ...scan(text, [...ORDERS, ...PLACES, ...CODE], line => `SKILL.md บรรทัด ${line}`), ...(content.files ?? []).flatMap(f => f.risks ?? [])]);
   if (type !== 'json') return risksInPrompt(content);
   const read = readJson(text);
-  return 'value' in read ? risksInJson(read.value) : [];
+  return 'value' in read ? sorted([...around, ...risksInJson(read.value)]) : around;
 }

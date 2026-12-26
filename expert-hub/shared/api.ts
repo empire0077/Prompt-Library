@@ -1,11 +1,12 @@
 import { CATEGORIES, PLATFORMS } from './categories';
-import { tagProblem, unnamed } from './content';
+import { isCode, tagProblem, unnamed } from './content';
 import { fromBase64, hashOf, isScript, MAX_FILES, MAX_FILES_BYTES, MAX_JSON_TEXT, safePath, tooMuch } from './files';
 import { readJson } from './flow';
 import { risksIn, risksInFile } from './risks';
 import type { Store } from './store';
 import { ITEM_TYPES } from './types';
-import type { Approval, Content, FileData, Item, ItemInput, PublicUser, Risk, SkillFile, User } from './types';
+import type { Approval, Content, FileData, Item, ItemInput, PublicUser, Risk, SkillFile, Usage, User } from './types';
+import { usageFields } from './usage';
 
 export interface ApiRequest { method: string; path: string; body?: unknown }
 export interface ApiResponse { status: number; body: unknown }
@@ -28,17 +29,22 @@ const strings = (v: unknown, max: number): string[] =>
 
 export function readInput(raw: any): ItemInput {
   const c = raw?.content ?? {};
+  const usage: Usage = {};
+  for (const { key } of usageFields(raw?.type)) { const said = long(c.usage?.[key], 2000).trim(); if (said) usage[key] = said; }
+  const parted = raw?.type === 'prompt' || raw?.type === 'agent';
   const all: Content = {
-    blocks: list(c.blocks, 20).map(b => ({ name: text(b.name, 80), text: long(b.text, raw?.type === 'json' ? MAX_JSON_TEXT : undefined) })).filter(b => b.text.trim()),
+    blocks: list(c.blocks, 20).map(b => ({ name: text(b.name, 80), text: long(b.text, raw?.type === 'json' ? MAX_JSON_TEXT : undefined), ...(parted && (b.kind === 'system' || b.kind === 'user') && { kind: b.kind }) })).filter(b => b.text.trim()),
     variables: list(c.variables, 60).map(v => ({
-      name: text(v.name, 61), label: text(v.label, 120), help: text(v.help, 400),
+      name: text(v.name, isCode(raw?.type) ? 200 : 61), label: text(v.label, 120), help: text(v.help, 400),
       placeholder: text(v.placeholder, 600), value: text(v.value, 2000),
+      ...(v.required === true && { required: true }),
     })).filter(v => v.name),
     steps: list(c.steps, 20).map(s => ({
       title: text(s.title, 160), by: s.by === 'human' ? 'human' as const : 'ai' as const,
       prompt: long(s.prompt, 20_000), output: text(s.output, 400),
     })),
     roles: list(c.roles, 10).map(r => ({ name: text(r.name, 80), duty: text(r.duty, 400), prompt: long(r.prompt, 20_000) })),
+    ...(Object.keys(usage).length && { usage }),
   };
   const nameless = unnamed(all);
   if (nameless) throw new Refusal(400, nameless.text);

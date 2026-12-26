@@ -1,14 +1,20 @@
 export type ItemType = 'prompt' | 'skill' | 'agent' | 'workflow' | 'team' | 'json';
 export const ITEM_TYPES: ItemType[] = ['prompt', 'skill', 'agent', 'workflow', 'team', 'json'];
 
-export interface Block { name: string; text: string }
+/** Where a part of a prompt goes in tools that keep the two apart: standing rules, or the task itself. */
+export type BlockKind = 'system' | 'user';
+export interface Block { name: string; text: string; kind?: BlockKind }
+/** In a prompt, a {name} to fill in. In a skill or JSON, a text in the file that each user swaps for their own. */
 export interface Variable {
   name: string;
   label?: string;
   help?: string;
   placeholder?: string;
   value?: string;
+  required?: boolean;
 }
+/** What to know before using a skill or an automation. Everything is optional. */
+export interface Usage { input?: string; output?: string; requires?: string; setup?: string; tested?: string; limits?: string; license?: string }
 /** One step of a workflow, or one hand-off in a multi-agent team. */
 export interface Step { title: string; by: 'ai' | 'human'; prompt: string; output: string }
 export interface Role { name: string; duty: string; prompt: string }
@@ -36,6 +42,8 @@ export interface Content {
   roles: Role[];
   /** Skills only, and left out when there are none. */
   files?: SkillFile[];
+  /** Skills and JSON only, and left out when nothing was written. */
+  usage?: Usage;
 }
 
 export interface User {

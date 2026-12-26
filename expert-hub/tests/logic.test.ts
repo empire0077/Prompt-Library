@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bracketsToSlots, compile, emptyContent, fieldsOf, shapeOf, skillMeta } from '../shared/content';
+import { bracketsToSlots, compile, emptyContent, fieldsOf, isSlotName, placeholdersIn, renameField, shapeOf, skillExtras, skillMeta, skillProblem } from '../shared/content';
 import { generate } from '../shared/generate';
 import { MemoryStore } from '../shared/memoryStore';
 import { checksFor, scoreOf } from '../shared/quality';
@@ -150,4 +150,32 @@ test('a sample picture is shown only with the text it was made from', () => {
     assert.equal(samples[title as keyof typeof samples]?.length, Number(length), title);
   }
   assert.equal(samplePicture('ไม่มีภาพ', ''), null);
+});
+
+test('a renamed variable changes in every text, and a removed one becomes ordinary words', () => {
+  const content = { ...emptyContent(), blocks: [{ name: '', text: '{a} และ {a} {ab}' }], steps: [{ title: 's', by: 'ai' as const, prompt: '{a}', output: '' }], variables: [{ name: 'a', label: 'ก', required: true }] };
+  const next = renameField(content, 'a', 'ข้อมูล');
+  assert.equal(next.blocks[0].text, '{ข้อมูล} และ {ข้อมูล} {ab}');
+  assert.equal(next.steps[0].prompt, '{ข้อมูล}');
+  assert.deepEqual(next.variables, [{ name: 'ข้อมูล', label: 'ก', required: true }]);
+  const gone = renameField(content, 'a', null);
+  assert.equal(gone.blocks[0].text, 'a และ a {ab}');
+  assert.deepEqual(gone.variables, []);
+  assert.deepEqual(['ชื่อ งาน', 'x_1', '1x', 'a{b', ''].map(isSlotName), [true, true, false, false, false]);
+});
+
+test('settings of a workflow are swapped without breaking the JSON', () => {
+  const text = JSON.stringify({ to: 'YOUR_EMAIL', id: 'YOUR_EMAIL_ID', say: 'บรรทัด "หนึ่ง"', rate: '$&' });
+  const content = { ...emptyContent(), blocks: [{ name: 'JSON', text }], variables: [{ name: 'YOUR_EMAIL' }, { name: 'YOUR_EMAIL_ID' }, { name: 'บรรทัด "หนึ่ง"' }, { name: 'ไม่มี' }] };
+  assert.deepEqual(placeholdersIn(content), ['YOUR_EMAIL', 'YOUR_EMAIL_ID']);
+  assert.deepEqual(fieldsOf('json', content).map(f => f.name), ['YOUR_EMAIL', 'YOUR_EMAIL_ID', 'บรรทัด "หนึ่ง"']);
+  assert.equal(compile('json', '', content), text);
+  assert.deepEqual(JSON.parse(compile('json', '', content, { YOUR_EMAIL: 'YOUR_EMAIL_ID"\n$&', YOUR_EMAIL_ID: '7', 'บรรทัด "หนึ่ง"': 'สอง' })), { to: 'YOUR_EMAIL_ID"\n$&', id: '7', say: 'สอง', rate: '$&' });
+});
+
+test('what a skill file says about itself is read, and broken names are pointed out', () => {
+  const md = '---\nname: csv-check\ndescription: ตรวจไฟล์\nlicense: MIT\ncompatibility: Requires Python 3.12+\nmetadata:\n  author: me\n  version: "1.2"\n---\nx';
+  assert.deepEqual(skillExtras(md), { requires: 'Requires Python 3.12+', license: 'MIT', tools: '', version: '1.2' });
+  assert.equal(skillProblem(md), null);
+  for (const bad of ['Csv', 'a--b', '-a', 'ชื่อ']) assert.match(skillProblem(md.replace('csv-check', bad))!, /a-z/);
 });

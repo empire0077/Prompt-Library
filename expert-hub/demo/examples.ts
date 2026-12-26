@@ -2,7 +2,7 @@ import { EXAMPLE_FLOWS } from '../shared/exampleFlows';
 import { isScript, toBase64 } from '../shared/files';
 import type { Seed } from '../shared/memoryStore';
 import { risksInFile } from '../shared/risks';
-import type { FileData, SkillFile } from '../shared/types';
+import type { Content, FileData, SkillFile } from '../shared/types';
 
 /** Examples that only the demo has: workflows from n8n, and skills with files or a warning. */
 const SKILL = `---
@@ -47,8 +47,20 @@ for (const [path, text] of Object.entries(PARTS)) {
 
 const base = { platforms: [], visibility: 'public', note: '', sample: '' } as const;
 const nothing = { variables: [], steps: [], roles: [] };
+/** The first workflow also shows values that each person changes, and what to know before using it. */
+const DUE: Partial<Content> = {
+  variables: [
+    { name: '0 8 * * 1-5', label: 'เวลาที่ให้ทำงาน', help: 'เขียนเป็น นาที ชั่วโมง วัน เดือน วันในสัปดาห์', placeholder: 'เช่น 30 7 * * 1-5 คือ 7:30 น. จันทร์ถึงศุกร์' },
+    { name: 'ใกล้ครบกำหนด: ', label: 'คำขึ้นต้นหัวข้ออีเมล', placeholder: 'เช่น แจ้งเตือนงานฝ่ายขาย: ' },
+  ],
+  usage: {
+    input: 'ทุกวันทำงาน 8:00 น. อ่านรายการงานจาก Google Sheets', output: 'อีเมลเตือนผู้รับผิดชอบงานที่เหลือไม่เกิน 3 วัน',
+    requires: 'บัญชี Google และตารางที่มีคอลัมน์ งาน, ผู้รับผิดชอบ, อีเมล, ครบกำหนด, สถานะ', setup: 'นำเข้าไฟล์ เชื่อมบัญชี Google แล้วเลือกตารางของคุณในขั้น "อ่านรายการงาน"',
+    tested: 'นำเข้า n8n 2.50.20 ได้ เมื่อ ธ.ค. 2569 ทดสอบด้วยข้อมูลจำลอง',
+  },
+};
 export const EXAMPLES: (Seed & { files: FileData[] })[] = [
-  ...EXAMPLE_FLOWS.map((flow, i) => ({ ...flow, id: 9911 + i, files: [] })),
+  ...EXAMPLE_FLOWS.map((flow, i) => ({ ...flow, ...(!i && { content: { ...flow.content, ...DUE } }), id: 9911 + i, files: [] })),
   {
     ...base, platforms: ['claude'], id: 9902, type: 'skill', category: 'data-analytics', title: 'ตรวจไฟล์ CSV ก่อนวิเคราะห์ (ตัวอย่างที่มีไฟล์ประกอบ)', tags: ['csv', 'ตรวจข้อมูล'],
     summary: 'นับแถว หาช่องว่างและแถวซ้ำในไฟล์ CSV แล้วสรุปว่าควรแก้อะไรก่อนนำไปวิเคราะห์',
