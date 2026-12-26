@@ -43,8 +43,12 @@ export async function call<T = unknown>(method: string, path: string, body?: unk
 export function remember<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(`hub:${key}`) ?? '') as T; } catch { return fallback; }
 }
-export function keep(key: string, value: unknown) {
-  try { localStorage.setItem(`hub:${key}`, JSON.stringify(value)); } catch { /* storage is full or blocked */ }
+/** Returns false when the browser's storage is full or blocked. */
+export function keep(key: string, value: unknown): boolean {
+  try { localStorage.setItem(`hub:${key}`, JSON.stringify(value)); return true; } catch { return false; }
+}
+export function forget(key: string) {
+  try { localStorage.removeItem(`hub:${key}`); } catch { /* nothing was kept */ }
 }
 
 export function download(name: string, text: string) {

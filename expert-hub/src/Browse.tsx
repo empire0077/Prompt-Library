@@ -17,7 +17,7 @@ export default function Browse({ query, setQuery, title, types = ITEM_TYPES, cat
   const { catalog, askSignIn } = useHub();
   const start: View = { type: '', category: startCategory, platform: '', sort: 'best', tag: '', job: '', saved: false, limit: BATCH };
   // Kept with this step of the browser's history, so Back and refresh bring the same list again.
-  const [view, setView] = useState<View>(() => ({ ...start, ...history.state?.view }));
+  const [view, setView] = useState<View>(() => { const kept = history.state?.view; return { ...start, ...kept, limit: kept?.limit ?? BATCH }; });
   const { type, category, platform, sort, tag, job, limit } = view;
   const saved = view.saved && !!catalog.me;
   const pick = (change: Partial<View>) => setView({ ...view, limit: BATCH, ...change });

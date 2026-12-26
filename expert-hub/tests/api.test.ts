@@ -167,6 +167,20 @@ for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', databas
       assert.deepEqual((await call(admin, 'GET', 'insights')).body.misses, [{ query: 'ลาพักร้อน', count: 1 }]);
     });
 
+    test('a step or role with text but no name is refused, not dropped', async () => {
+      const { store, users } = await setup();
+      const save = (content: object, type = 'workflow') => handleApi(store, users.ann, { method: 'POST', path: 'items', body: input({ type, content }) });
+      const step = { title: 'รวบรวม', by: 'ai', prompt: 'อ่านไฟล์', output: '' };
+      const refused = await save({ steps: [step, { ...step, title: ' ' }] });
+      assert.equal(refused.status, 400);
+      assert.match((refused.body as { error: string }).error, /ขั้นที่ 2/);
+      assert.match(((await save({ steps: [step], roles: [{ name: '', duty: 'ตรวจ', prompt: '' }] }, 'team')).body as { error: string }).error, /บทบาทที่ 1/);
+      const saved = await save({ steps: [step, { title: '', by: 'human', prompt: '', output: '' }] });
+      assert.equal(saved.status, 200);
+      const { body } = await handleApi(store, users.ann, { method: 'GET', path: `items/${(saved.body as { id: number }).id}` });
+      assert.equal((body as ItemDetail).content.steps.length, 1);
+    });
+
     test('input is checked and emails never leave the server', async () => {
       const s = await setup(); const call = as(s); const { ann } = s.users;
       for (const bad of [{ title: ' ' }, { type: 'x' }, { category: 'x' }, { content: {} }, { type: 'workflow' }, { type: 'team' }]) {

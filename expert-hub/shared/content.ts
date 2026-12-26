@@ -19,6 +19,14 @@ export function fieldsOf(type: ItemType, content: Content): Variable[] {
   return [...names].map(name => content.variables.find(v => v.name === name) ?? { name });
 }
 
+/** A step or role that holds text but has no name. It would be lost on saving, so it has to be named first. */
+export function unnamed({ roles, steps }: Pick<Content, 'roles' | 'steps'>): { field: string; text: string } | null {
+  const role = roles.findIndex(r => !r.name.trim() && (r.duty.trim() || r.prompt.trim()));
+  if (role >= 0) return { field: `role-${role}`, text: `ตั้งชื่อบทบาทที่ ${role + 1} ก่อนบันทึก` };
+  const step = steps.findIndex(s => !s.title.trim() && (s.prompt.trim() || s.output.trim()));
+  return step >= 0 ? { field: `step-${step}`, text: `ตั้งชื่อขั้นที่ ${step + 1} ก่อนบันทึก` } : null;
+}
+
 export function fill(text: string, values: Record<string, string>): string {
   return text.replace(SLOT, (slot, name) => values[name]?.trim() || slot);
 }

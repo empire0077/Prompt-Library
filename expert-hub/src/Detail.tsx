@@ -76,9 +76,12 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
   const related = useMemo(() => similar(hub.catalog.items, item), [hub.catalog.items, item]);
   const [tab, setTab] = useState<(typeof TABS)[number]>('reviews');
   const [saving, setSaving] = useState(false);
-  const [sure, setSure] = useState(false);
 
   const act = async (change: () => Promise<unknown>, done?: string) => { if (await hub.act(change, done)) await reload(); };
+  const remove = async () => {
+    const note = item.visibility === 'public' ? 'ทุกคนจะไม่เห็นรายการนี้อีก' : undefined;
+    if (await hub.confirm({ title: `ลบ "${item.title}"?`, note, yes: 'ลบรายการ' }) && await hub.act(() => call('DELETE', `items/${item.id}`), 'ลบแล้ว')) onClose();
+  };
   const share = async () => {
     try { await navigator.clipboard.writeText(location.href); hub.say('คัดลอกลิงก์แล้ว'); } catch { hub.say(`ลิงก์: ${location.href}`); }
   };
@@ -110,9 +113,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
           <button className="btn" aria-label="แชร์ลิงก์" onClick={share}><Link2 size={18} /><span className="long">แชร์ลิงก์</span><span className="short">แชร์</span></button>
           {mayEdit && <a className="btn owner" href={`#edit-${item.id}`}><Pencil size={18} />แก้ไข</a>}
           {me?.role === 'admin' && <button className="btn" onClick={() => act(() => call('POST', `items/${item.id}/verify`, { on: !item.verified }))}><BadgeCheck size={18} />{item.verified ? 'ถอนการรับรอง' : 'รับรองคุณภาพ'}</button>}
-          {mayEdit && (sure
-            ? <button className="btn danger" onClick={async () => { if (await hub.act(() => call('DELETE', `items/${item.id}`), 'ลบแล้ว')) onClose(); }}>ยืนยันการลบ</button>
-            : <button className="btn" onClick={() => setSure(true)}><Trash2 size={18} />ลบ</button>)}
+          {mayEdit && <button className="btn" onClick={remove}><Trash2 size={18} />ลบ</button>}
         </div>
         {saving && <SaveTo item={item} />}
         <Guide item={item} content={content} />
@@ -325,7 +326,9 @@ function Reviews({ detail, act }: { detail: ItemDetail; act(change: () => Promis
         )}
         {comments.map(c => (
           <div className="said" key={c.id}><b>{c.userName}</b><time>{dateTh(c.at)}</time><p>{c.text}</p>
-            {me && (me.role === 'admin' || me.id === c.userId) && <button className="link" onClick={() => act(() => call('DELETE', `comments/${c.id}`))}>ลบ</button>}</div>
+            {me && (me.role === 'admin' || me.id === c.userId) && <button className="link" aria-label={`ลบความคิดเห็นของ ${c.userName}`} onClick={async () => {
+              if (await hub.confirm({ title: 'ลบความคิดเห็นนี้?', note: 'ลบแล้วนำกลับมาไม่ได้', yes: 'ลบความคิดเห็น' })) act(() => call('DELETE', `comments/${c.id}`), 'ลบความคิดเห็นแล้ว');
+            }}>ลบ</button>}</div>
         ))}
         {!comments.length && <p className="note">ยังไม่มีความคิดเห็น</p>}
       </div>

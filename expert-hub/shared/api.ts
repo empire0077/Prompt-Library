@@ -1,4 +1,5 @@
 import { CATEGORIES, PLATFORMS } from './categories';
+import { unnamed } from './content';
 import type { Store } from './store';
 import { ITEM_TYPES } from './types';
 import type { Content, Item, ItemInput, PublicUser, User } from './types';
@@ -24,7 +25,7 @@ const strings = (v: unknown, max: number): string[] =>
 
 export function readInput(raw: any): ItemInput {
   const c = raw?.content ?? {};
-  const content: Content = {
+  const all: Content = {
     blocks: list(c.blocks, 20).map(b => ({ name: text(b.name, 80), text: long(b.text) })).filter(b => b.text.trim()),
     variables: list(c.variables, 60).map(v => ({
       name: text(v.name, 61), label: text(v.label, 120), help: text(v.help, 400),
@@ -33,9 +34,12 @@ export function readInput(raw: any): ItemInput {
     steps: list(c.steps, 20).map(s => ({
       title: text(s.title, 160), by: s.by === 'human' ? 'human' as const : 'ai' as const,
       prompt: long(s.prompt, 20_000), output: text(s.output, 400),
-    })).filter(s => s.title),
-    roles: list(c.roles, 10).map(r => ({ name: text(r.name, 80), duty: text(r.duty, 400), prompt: long(r.prompt, 20_000) })).filter(r => r.name),
+    })),
+    roles: list(c.roles, 10).map(r => ({ name: text(r.name, 80), duty: text(r.duty, 400), prompt: long(r.prompt, 20_000) })),
   };
+  const nameless = unnamed(all);
+  if (nameless) throw new Refusal(400, nameless.text);
+  const content: Content = { ...all, steps: all.steps.filter(s => s.title), roles: all.roles.filter(r => r.name) }; // the rest are empty
   const input: ItemInput = {
     type: raw?.type,
     title: text(raw?.title, 200),

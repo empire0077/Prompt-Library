@@ -8,7 +8,7 @@ import { call, getClient, keep, remember } from './client';
 import Detail from './Detail';
 import Editor from './Editor';
 import Home from './Home';
-import { HubContext, type Hub } from './hub';
+import { HubContext, type Hub, type Question } from './hub';
 import { CATEGORY_ICONS } from './List';
 import { Insights, Mine } from './Mine';
 import { useTheme } from './theme';
@@ -40,8 +40,11 @@ export default function App() {
   const [typed, setTyped] = useState(() => queryIn(currentHash()) ?? ''); // what the header's search box holds
   const [toast, setToast] = useState('');
   const [why, setWhy] = useState('');
+  const [question, setQuestion] = useState<Question & { answer(yes: boolean): void } | null>(null);
   const [job, setJobNow] = useState<string | null>(() => remember('job', null));
   const [recentIds, setRecentIds] = useState<number[]>(() => remember('recent', []));
+  const pageNow = useRef(page);
+  pageNow.current = page;
   const itemSteps = useRef(stepsBack());
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined); // a search that starts once typing pauses
   const searchBox = useRef<HTMLInputElement>(null);
@@ -68,7 +71,11 @@ export default function App() {
         return;
       }
       setTyped(queryIn(next) ?? '');
-      setPage(prev => { if (prev !== next) scrollTo(0, 0); return next; });
+      if (pageNow.current !== next) {
+        scrollTo(0, 0);
+        document.getElementById('main')?.focus({ preventScroll: true }); // keyboard users start at the new page, not at the menu again
+      }
+      setPage(next);
     };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
@@ -101,8 +108,8 @@ export default function App() {
   const query = queryIn(page);
   const searching = query !== null;
   /** Shows a page without waiting for the browser, either as a new step in its history or in place of the current one. */
-  const show = (next: string, inPlace: boolean) => {
-    history[inPlace ? 'replaceState' : 'pushState'](null, '', toHash(next));
+  const show = (next: string, inPlace: boolean, state: unknown = null) => {
+    history[inPlace ? 'replaceState' : 'pushState'](state, '', toHash(next));
     setHash(next);
     setPage(next);
     if (!inPlace) scrollTo(0, 0);
@@ -112,7 +119,8 @@ export default function App() {
     clearTimeout(waiting.current);
     setTyped(q);
     const inPlace = queryIn(currentHash()) !== null;
-    if (inPlace || q.trim()) show(searchPage(q.trim()), inPlace);
+    // A search from the Explore page keeps the filters chosen there.
+    if (inPlace || q.trim()) show(searchPage(q.trim()), inPlace, page === 'explore' ? { view: { ...history.state?.view, tag: '', limit: undefined } } : null);
   };
   /** While typing, results follow after a short pause and from the second letter on, so half a word is not a failed search. */
   const typeSearch = (q: string) => {
@@ -135,6 +143,7 @@ export default function App() {
 
   const hub: Hub = {
     catalog, byId, job, reload, say, askSignIn: setWhy,
+    confirm: q => new Promise(resolve => setQuestion({ ...q, answer(yes) { setQuestion(null); resolve(yes); } })),
     recent: recentIds.map(id => byId.get(id)).filter(i => !!i),
     setJob(id) { setJobNow(id); keep('job', id); },
     async act(change, done) {
@@ -201,6 +210,7 @@ export default function App() {
       {why && (
         <SignIn why={why} onClose={() => setWhy('')} onSignIn={() => { setWhy(''); client.signIn(); }} demo={client.demo} />
       )}
+      {question && <Confirm {...question} />}
       <Toast text={toast} />
     </HubContext.Provider>
   );
@@ -217,6 +227,23 @@ function SignIn({ why, onClose, onSignIn, demo }: { why: string; onClose(): void
     <dialog ref={ref} className="ask" onClose={onClose} aria-labelledby="ask-title">
       <h2 id="ask-title">{why}</h2>
       <div className="row"><button className="btn main" onClick={onSignIn}>{demo ? 'ทดลองเป็นสมาชิก' : 'เข้าสู่ระบบด้วย Google'}</button><button className="btn" onClick={onClose}>ไว้ทีหลัง</button></div>
+    </dialog>
+  );
+}
+
+function Confirm({ title, note, yes, answer }: Question & { answer(yes: boolean): void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current?.showModal();
+    return () => opener?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <dialog ref={ref} className="ask" onClose={() => answer(false)} aria-labelledby="confirm-title" aria-describedby={note && 'confirm-note'}>
+      <h2 id="confirm-title">{title}</h2>
+      {note && <p id="confirm-note">{note}</p>}
+      {/* The second half of a double click must not count as the answer. */}
+      <div className="row"><button className="btn" onClick={() => answer(false)}>เก็บไว้</button><button className="btn danger" onClick={e => { if (e.detail < 2) answer(true); }}>{yes}</button></div>
     </dialog>
   );
 }

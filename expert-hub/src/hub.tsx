@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { Catalog, Item } from '../shared/types';
 
+export interface Question { title: string; note?: string; yes: string }
+
 export interface Hub {
   catalog: Catalog;
   byId: Map<number, Item>;
@@ -13,6 +15,8 @@ export interface Hub {
   act(change: () => Promise<unknown>, done?: string): Promise<boolean>;
   /** Copies text and counts one use of the item. */
   use(item: Item, text: string, blanks?: number): Promise<void>;
+  /** Asks before something is lost. True when the person goes ahead. */
+  confirm(question: Question): Promise<boolean>;
   askSignIn(why: string): void;
   toggleFavorite(item: Item): void;
 }

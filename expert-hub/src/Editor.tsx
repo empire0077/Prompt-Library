@@ -1,11 +1,11 @@
 import { Plus, Trash2, Upload } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CATEGORIES, PLATFORMS } from '../shared/categories';
-import { bracketsToSlots, emptyContent, fieldsOf, skillMeta } from '../shared/content';
+import { bracketsToSlots, emptyContent, fieldsOf, skillMeta, unnamed } from '../shared/content';
 import { generate, LIMITS, OUTPUTS, type Brief } from '../shared/generate';
 import { TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import { ITEM_TYPES, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step } from '../shared/types';
-import { call } from './client';
+import { call, forget, keep, remember } from './client';
 import { TYPE_ICONS } from './Cover';
 import { Quality } from './Detail';
 import { go, useHub } from './hub';
@@ -26,6 +26,11 @@ const starter = (type: ItemType): ItemInput => ({
   },
 });
 
+const blankBrief = (): Brief => ({ task: '', role: '', audience: '', source: '', output: '', limits: [LIMITS[0]] });
+/** Unsaved work, kept in this browser until it is saved or thrown away. */
+interface Work { draft: ItemInput; tags: string; brief: Brief; asking: boolean; version: number }
+const textOf = ({ draft, tags, brief }: Pick<Work, 'draft' | 'tags' | 'brief'>) => JSON.stringify([draft, tags, brief]);
+
 export default function Editor({ id }: { id: number | null }) {
   const hub = useHub();
   const [draft, setDraft] = useState<ItemInput | null>(null);
@@ -33,14 +38,39 @@ export default function Editor({ id }: { id: number | null }) {
   const [tags, setTags] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [brief, setBrief] = useState(blankBrief);
+  const [problem, setProblem] = useState<ReturnType<typeof unnamed>>(null);
+  const [resumed, setResumed] = useState(false);
+  const [older, setOlder] = useState<Work | null>(null); // work that began from a version that has since been replaced
+  const [kept, setKept] = useState(true);
+  const start = useRef<Work | null>(null); // the form before anything was typed
+  const me = hub.catalog.me?.id;
+  const key = `draft-${me}-${id ?? 'new'}`;
+  const open = (work: Work) => { setDraft(work.draft); setTags(work.tags); setBrief(work.brief); setAsking(work.asking); };
 
   useEffect(() => {
-    setDraft(null); setError(''); setTags('');
-    if (id === null) return;
+    setDraft(null); setError(''); setTags(''); setBrief(blankBrief()); setAsking(false); setResumed(false); setOlder(null);
+    if (!me) return;
+    const work = remember<Work | null>(key, null);
+    if (id === null) {
+      if (work) { start.current = { ...work, draft: starter(work.draft.type), tags: '', brief: blankBrief() }; open(work); setResumed(true); }
+      return;
+    }
     call<ItemDetail>('GET', `items/${id}`)
-      .then(({ item, content, sample }) => { setDraft({ ...item, content, sample, note: '' }); setTags(item.tags.join(', ')); })
+      .then(({ item, content, sample }) => {
+        start.current = { draft: { ...item, content, sample, note: '' }, tags: item.tags.join(', '), brief: blankBrief(), asking: false, version: item.version };
+        const current = work?.version === item.version;
+        open(work && current ? work : start.current);
+        setResumed(!!work && current);
+        setOlder(work && !current ? work : null);
+      })
       .catch(e => setError(e.message));
-  }, [id]);
+  }, [id, me]);
+  useEffect(() => {
+    if (!draft || !start.current) return;
+    if (textOf({ draft, tags, brief }) !== textOf(start.current)) setKept(keep(key, { draft, tags, brief, asking, version: start.current.version }));
+    else if (!older) forget(key);
+  }, [draft, tags, brief, asking]);
 
   if (!hub.catalog.me) {
     return <div className="page empty"><h1>เข้าสู่ระบบเพื่อสร้างและแชร์</h1><p>ค้นหา ดู และคัดลอกได้โดยไม่ต้องเข้าสู่ระบบ ส่วนการสร้างต้องรู้ว่าใครเป็นเจ้าของผลงาน</p><button className="btn main" onClick={() => hub.askSignIn('เข้าสู่ระบบเพื่อสร้างผลงาน')}>เข้าสู่ระบบ</button></div>;
@@ -54,14 +84,24 @@ export default function Editor({ id }: { id: number | null }) {
         <div className="choices">
           {ITEM_TYPES.map(t => {
             const Icon = TYPE_ICONS[t];
-            return <button key={t} onClick={() => { setDraft(starter(t)); setAsking(t === 'prompt'); }}><Icon size={30} /><b>{TYPE_NAMES[t]}</b><span>{TYPE_ABOUT[t]}</span></button>;
+            return <button key={t} onClick={() => { start.current = { draft: starter(t), tags: '', brief: blankBrief(), asking: t === 'prompt', version: 0 }; open(start.current); }}><Icon size={30} /><b>{TYPE_NAMES[t]}</b><span>{TYPE_ABOUT[t]}</span></button>;
           })}
         </div>
       </div>
     );
   }
 
-  const set = (patch: Partial<ItemInput>) => setDraft({ ...draft, ...patch });
+  const set = (patch: Partial<ItemInput>) => { setDraft({ ...draft, ...patch }); setProblem(null); };
+  const startOver = async () => {
+    if (!await hub.confirm({ title: 'ทิ้งร่างนี้?', note: 'สิ่งที่พิมพ์ไว้และยังไม่ได้บันทึกจะหายไป', yes: 'ทิ้งร่าง' })) return;
+    forget(key); setResumed(false); setProblem(null); setError('');
+    if (id === null) { start.current = null; setDraft(null); } else open(start.current!);
+  };
+  /** Before new content takes the place of what the person wrote. */
+  const mayReplace = async () => {
+    const written = draft.content.blocks.some(b => b.text.trim() && b.text !== SKILL_TEMPLATE);
+    return !written || hub.confirm({ title: 'เขียนทับเนื้อหาเดิม?', note: 'เนื้อหาที่เขียนไว้ในฟอร์มจะถูกแทนที่', yes: 'เขียนทับ' });
+  };
   const setContent = (patch: Partial<Content>) => set({ content: { ...draft.content, ...patch } });
   const { blocks, steps, roles } = draft.content;
   const slots = fieldsOf(draft.type, draft.content);
@@ -69,10 +109,14 @@ export default function Editor({ id }: { id: number | null }) {
     setContent({ variables: [...draft.content.variables.filter(v => v.name !== name), { ...draft.content.variables.find(v => v.name === name), name, label }] });
 
   const save = async () => {
+    const found = unnamed(draft.content);
+    setProblem(found);
+    if (found) return document.getElementById(found.field)?.focus();
     setBusy(true); setError('');
     try {
       const body = { ...draft, tags: tags.split(',').map(t => t.trim()).filter(Boolean) };
       const saved = await call<{ id: number }>(id === null ? 'POST' : 'PUT', id === null ? 'items' : `items/${id}`, body);
+      forget(key);
       await hub.reload();
       hub.say('บันทึกแล้ว');
       go('mine'); // closing the details then leads here, not back to a form that is already saved
@@ -83,15 +127,22 @@ export default function Editor({ id }: { id: number | null }) {
   const upload = async (file?: File) => {
     if (!file) return;
     const text = await file.text();
+    if (!await mayReplace()) return;
     const meta = skillMeta(text);
     set({ title: draft.title || meta.name, summary: draft.summary || meta.description, content: { ...draft.content, blocks: [{ name: 'SKILL.md', text }] } });
   };
 
+  const nameProps = (field: string) => ({ id: field, 'aria-invalid': problem?.field === field || undefined, 'aria-describedby': problem?.field === field ? 'name-problem' : undefined });
+  const nameProblem = (field: string) => problem?.field === field && <p className="error" id="name-problem" role="alert">{problem.text}</p>;
+
   return (
     <div className="page editor">
       <h1>{id === null ? `สร้าง ${TYPE_NAMES[draft.type]}` : `แก้ไข ${draft.title}`}</h1>
+      {resumed && <p className="note resumed" role="status">นำร่างที่เขียนค้างไว้กลับมาแล้ว ยังไม่ได้บันทึก <button type="button" className="link" onClick={startOver}>{id === null ? 'ทิ้งร่างแล้วเริ่มใหม่' : 'ทิ้งร่างแล้วใช้ฉบับที่บันทึกไว้'}</button></p>}
+      {older && <p className="note resumed" role="status">มีร่างที่เขียนค้างไว้จากเวอร์ชัน {older.version} แต่รายการนี้ถูกแก้ไขหลังจากนั้น <button type="button" className="link" onClick={() => { open(older); setOlder(null); setResumed(true); }}>เปิดร่างเดิม</button></p>}
+      {!kept && <p className="error" role="alert">เบราว์เซอร์นี้เก็บร่างให้ไม่ได้ กดบันทึกก่อนออกจากหน้านี้</p>}
       {asking ? (
-        <Interview onSkip={() => setAsking(false)} onDone={b => { set({ title: draft.title || b.task, content: { ...emptyContent(), blocks: generate(b) } }); setAsking(false); }} />
+        <Interview brief={brief} setBrief={setBrief} onSkip={() => setAsking(false)} onDone={async b => { if (!await mayReplace()) return; set({ title: draft.title || b.task, content: { ...emptyContent(), blocks: generate(b) } }); setAsking(false); }} />
       ) : (
         <form onSubmit={e => { e.preventDefault(); save(); }}>
           <div className="main-col">
@@ -105,44 +156,46 @@ export default function Editor({ id }: { id: number | null }) {
               const edit = (p: Partial<Role>) => setContent({ roles: roles.map((x, n) => (n === i ? { ...x, ...p } : x)) });
               return (
                 <fieldset key={i}><legend>บทบาทที่ {i + 1}</legend>
-                  <div className="row"><input id={`role-${i}`} aria-label="ชื่อบทบาท" placeholder="ชื่อบทบาท" value={r.name} onChange={e => edit({ name: e.target.value })} />
-                    <input id={`duty-${i}`} aria-label="หน้าที่" placeholder="หน้าที่" value={r.duty} onChange={e => edit({ duty: e.target.value })} />
+                  <div className="row"><label>ชื่อบทบาท<input {...nameProps(`role-${i}`)} maxLength={80} value={r.name} onChange={e => edit({ name: e.target.value })} /></label>
+                    <label>หน้าที่<input id={`duty-${i}`} maxLength={400} value={r.duty} onChange={e => edit({ duty: e.target.value })} /></label>
                     <Remove onClick={() => setContent({ roles: roles.filter((_, n) => n !== i) })} disabled={roles.length < 2} /></div>
-                  <textarea id={`rprompt-${i}`} rows={3} aria-label="คำสั่งของบทบาทนี้" placeholder="คำสั่งของบทบาทนี้" value={r.prompt} onChange={e => edit({ prompt: e.target.value })} />
+                  {nameProblem(`role-${i}`)}
+                  <label>คำสั่งของบทบาทนี้<textarea id={`rprompt-${i}`} value={r.prompt} onChange={e => edit({ prompt: e.target.value })} /></label>
                 </fieldset>
               );
             })}
-            {draft.type === 'team' && <Add onClick={() => setContent({ roles: [...roles, blankRole()] })}>เพิ่มบทบาท</Add>}
+            {draft.type === 'team' && roles.length < 10 && <Add onClick={() => setContent({ roles: [...roles, blankRole()] })}>เพิ่มบทบาท</Add>}
 
             {steps.length > 0 && <h2>ลำดับงาน</h2>}
             {steps.map((s, i) => {
               const edit = (p: Partial<Step>) => setContent({ steps: steps.map((x, n) => (n === i ? { ...x, ...p } : x)) });
               return (
                 <fieldset key={i}><legend>ขั้นที่ {i + 1}</legend>
-                  <div className="row"><input id={`step-${i}`} aria-label="ชื่อขั้นตอน" placeholder="ชื่อขั้นตอน" value={s.title} onChange={e => edit({ title: e.target.value })} />
-                    <select id={`by-${i}`} aria-label="ใครทำ" value={s.by} onChange={e => edit({ by: e.target.value as Step['by'] })}><option value="ai">AI ทำ</option><option value="human">คนตรวจ</option></select>
+                  <div className="row"><label>ชื่อขั้นตอน<input {...nameProps(`step-${i}`)} maxLength={160} value={s.title} onChange={e => edit({ title: e.target.value })} /></label>
+                    <label className="who">ใครทำ<select id={`by-${i}`} value={s.by} onChange={e => edit({ by: e.target.value as Step['by'] })}><option value="ai">AI ทำ</option><option value="human">คนตรวจ</option></select></label>
                     <Remove onClick={() => setContent({ steps: steps.filter((_, n) => n !== i) })} disabled={steps.length < 2} /></div>
-                  <textarea id={`sprompt-${i}`} rows={2} aria-label="คำสั่งหรือสิ่งที่ต้องทำ" placeholder="คำสั่งหรือสิ่งที่ต้องทำ" value={s.prompt} onChange={e => edit({ prompt: e.target.value })} />
-                  <input id={`out-${i}`} aria-label="ผลลัพธ์ของขั้นนี้" placeholder="ผลลัพธ์ของขั้นนี้" value={s.output} onChange={e => edit({ output: e.target.value })} />
+                  {nameProblem(`step-${i}`)}
+                  <label>คำสั่งหรือสิ่งที่ต้องทำ<textarea id={`sprompt-${i}`} value={s.prompt} onChange={e => edit({ prompt: e.target.value })} /></label>
+                  <label>ผลลัพธ์ของขั้นนี้<input id={`out-${i}`} maxLength={400} value={s.output} onChange={e => edit({ output: e.target.value })} /></label>
                 </fieldset>
               );
             })}
-            {(draft.type === 'workflow' || draft.type === 'team') && <Add onClick={() => setContent({ steps: [...steps, blankStep()] })}>เพิ่มขั้นตอน</Add>}
+            {(draft.type === 'workflow' || draft.type === 'team') && steps.length < 20 && <Add onClick={() => setContent({ steps: [...steps, blankStep()] })}>เพิ่มขั้นตอน</Add>}
 
             {blocks.map((b, i) => {
               const edit = (p: { name?: string; text?: string }) => setContent({ blocks: blocks.map((x, n) => (n === i ? { ...x, ...p } : x)) });
               return (
-                <fieldset key={i}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}</legend>
-                  {blocks.length > 1 && <div className="row"><input id={`bname-${i}`} aria-label="ชื่อส่วน" placeholder="ชื่อส่วน" value={b.name} onChange={e => edit({ name: e.target.value })} />
+                <fieldset key={i}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}{blocks.length === 1 && <small> (จำเป็น)</small>}</legend>
+                  {blocks.length > 1 && <div className="row"><label>ชื่อส่วน<input id={`bname-${i}`} maxLength={80} value={b.name} onChange={e => edit({ name: e.target.value })} /></label>
                     <Remove onClick={() => setContent({ blocks: blocks.filter((_, n) => n !== i) })} /></div>}
-                  <textarea id={`btext-${i}`} className={draft.type === 'skill' ? 'code' : ''} rows={draft.type === 'skill' ? 20 : blocks.length > 1 ? 4 : 12} aria-label="เนื้อหา"
+                  <textarea id={`btext-${i}`} className={`${blocks.length > 1 ? '' : 'long-text'} ${draft.type === 'skill' ? 'code' : ''}`} aria-label="เนื้อหา"
                     placeholder="ใส่ {ชื่อข้อมูล} ตรงที่อยากให้ผู้ใช้เติมเอง" value={b.text} onChange={e => edit({ text: e.target.value })} />
                 </fieldset>
               );
             })}
             {(draft.type === 'prompt' || draft.type === 'agent') && (
               <div className="row">
-                <Add onClick={() => setContent({ blocks: [...blocks, { name: '', text: '' }] })}>เพิ่มส่วน</Add>
+                {blocks.length < 20 && <Add onClick={() => setContent({ blocks: [...blocks, { name: '', text: '' }] })}>เพิ่มส่วน</Add>}
                 {blocks.some(b => bracketsToSlots(b.text) !== b.text) && <button type="button" className="btn small" onClick={() => setContent({ blocks: blocks.map(b => ({ ...b, text: bracketsToSlots(b.text) })) })}>เปลี่ยน [วงเล็บ] เป็นช่องให้เติม</button>}
               </div>
             )}
@@ -152,13 +205,13 @@ export default function Editor({ id }: { id: number | null }) {
               </fieldset>
             )}
             <label htmlFor="sample">ตัวอย่างผลลัพธ์<small>ให้คนอื่นเห็นก่อนใช้งาน ลบข้อมูลจริงหรือความลับออกก่อน</small>
-              <textarea id="sample" rows={5} value={draft.sample} onChange={e => set({ sample: e.target.value })} /></label>
+              <textarea id="sample" value={draft.sample} onChange={e => set({ sample: e.target.value })} /></label>
           </div>
 
           <aside>
-            <label htmlFor="title">ชื่อ<input id="title" required maxLength={200} value={draft.title} onChange={e => set({ title: e.target.value })} /></label>
-            <label htmlFor="summary">ช่วยทำอะไร<textarea id="summary" rows={3} maxLength={1000} value={draft.summary} onChange={e => set({ summary: e.target.value })} /></label>
-            <label htmlFor="category">หมวดหมู่<select id="category" required value={draft.category} onChange={e => set({ category: e.target.value })}>
+            <label htmlFor="title"><span>ชื่อ <small>(จำเป็น)</small></span><input id="title" required maxLength={200} value={draft.title} onChange={e => set({ title: e.target.value })} /></label>
+            <label htmlFor="summary">ช่วยทำอะไร<textarea id="summary" maxLength={1000} value={draft.summary} onChange={e => set({ summary: e.target.value })} /></label>
+            <label htmlFor="category"><span>หมวดหมู่ <small>(จำเป็น)</small></span><select id="category" required value={draft.category} onChange={e => set({ category: e.target.value })}>
               <option value="">เลือกหมวดหมู่</option>{CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
             <label htmlFor="tags">แท็ก<small>คั่นด้วยจุลภาค</small><input id="tags" value={tags} onChange={e => setTags(e.target.value)} /></label>
             <div role="group" aria-label="ใช้กับ AI">
@@ -187,8 +240,7 @@ export default function Editor({ id }: { id: number | null }) {
 const Add = ({ onClick, children }: { onClick(): void; children: ReactNode }) => <button type="button" className="btn small" onClick={onClick}><Plus size={16} />{children}</button>;
 const Remove = ({ onClick, disabled }: { onClick(): void; disabled?: boolean }) => <button type="button" className="icon" aria-label="ลบส่วนนี้" disabled={disabled} onClick={onClick}><Trash2 size={18} /></button>;
 
-function Interview({ onDone, onSkip }: { onDone(b: Brief): void; onSkip(): void }) {
-  const [b, setB] = useState<Brief>({ task: '', role: '', audience: '', source: '', output: '', limits: [LIMITS[0]] });
+function Interview({ brief: b, setBrief: setB, onDone, onSkip }: { brief: Brief; setBrief(b: Brief): void; onDone(b: Brief): void; onSkip(): void }) {
   const field = (key: 'task' | 'role' | 'audience' | 'source', label: string, hint: string) => (
     <label htmlFor={`q-${key}`}>{label}<input id={`q-${key}`} placeholder={hint} value={b[key]} onChange={e => setB({ ...b, [key]: e.target.value })} /></label>
   );

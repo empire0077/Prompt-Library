@@ -11,9 +11,8 @@ function NeedMember({ title }: { title: string }) {
 }
 
 export function Mine() {
-  const { catalog, byId, act } = useHub();
+  const { catalog, byId, act, confirm } = useHub();
   const [name, setName] = useState('');
-  const [sure, setSure] = useState(0);
   if (!catalog.me) return <NeedMember title="พื้นที่ของฉัน" />;
   const me = catalog.me;
   const mine = catalog.items.filter(i => i.ownerId === me.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -26,9 +25,10 @@ export function Mine() {
       {catalog.collections.map(c => {
         const items = c.itemIds.map(id => byId.get(id)).filter(i => !!i);
         return (
-          <Rail key={c.id} title={`${c.name} (${items.length})`} hint={sure === c.id
-            ? <button className="link danger" onClick={() => act(() => call('DELETE', `collections/${c.id}`), 'ลบคอลเลกชันแล้ว')}>ยืนยันการลบ</button>
-            : <button className="icon" aria-label={`ลบ ${c.name}`} onClick={() => setSure(c.id)}><Trash2 size={17} /></button>}>
+          <Rail key={c.id} title={`${c.name} (${items.length})`} hint={
+            <button className="icon" aria-label={`ลบ ${c.name}`} onClick={async () => {
+              if (await confirm({ title: `ลบ "${c.name}"?`, note: 'รายการที่อยู่ข้างในจะไม่ถูกลบ', yes: 'ลบคอลเลกชัน' })) act(() => call('DELETE', `collections/${c.id}`), 'ลบคอลเลกชันแล้ว');
+            }}><Trash2 size={17} /></button>}>
             {items.length ? items.map(i => <Card key={i.id} item={i} />) : <p className="note">ยังว่างอยู่ เปิดรายการที่ต้องการแล้วกด "เก็บเข้าคอลเลกชัน"</p>}
           </Rail>
         );
@@ -75,7 +75,7 @@ export function Insights() {
       </section>
       <section>
         <h2>ของฉัน</h2>
-        <p>ฉันใช้ AI Expert ไปแล้ว {data.myUses.toLocaleString()} ครั้ง</p>
+        <p>ฉันใช้ Prompt Hub ไปแล้ว {data.myUses.toLocaleString()} ครั้ง</p>
         {mine.length > 0 && <table><thead><tr><th>ผลงานของฉัน</th><th>เปิดดู</th><th>นำไปใช้</th></tr></thead><tbody>{mine.map(m => <tr key={m.id}><td><a href={`#item-${m.id}`}>{byId.get(m.id)?.title}</a></td><td>{m.views}</td><td>{m.uses}</td></tr>)}</tbody></table>}
       </section>
       {catalog.me.role === 'admin' && (
