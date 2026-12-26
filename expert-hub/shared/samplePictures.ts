@@ -1,5 +1,6 @@
 /**
  * Pictures of sample results. Each prompt was followed by Claude with made-up data, and its full answer was photographed.
+ * Prompts that ask for an image were run in Gemini instead; their text describes the picture and names Gemini.
  * The files are in public/samples. The text of the same result is the item's own sample.
  * The first number is the length of that text. Once the owner edits it, the lengths differ
  * and the page shows the owner's text without a picture.
@@ -86,6 +87,14 @@ const PICTURES: Record<string, [length: number, file: string, height: number]> =
   'ผู้เชี่ยวชาญการอ้างอิงและบรรณานุกรมงานวิจัย': [3083, 'citation-apa', 3184],
   'The Academic Writing Coach: โครงสร้าง Prompt สำหรับวิเคราะห์และขัดเกลางานเขียนวิชาการ': [2567, 'writing-coach', 2994],
   'Instruction เป็นผู้เชี่ยวชาญ Full Stack Programing เชื่อมต่อกับ Vercel': [4688, 'fullstack-vercel', 6603],
+  'สร้างโปสเตอร์ “สมาชิกเวรทำความสะอาด” สไตล์คาวาอี้': [465, 'cleaning-duty-poster', 1274],
+  'สร้างโปสเตอร์สไตล์สตอรี่บอร์ดเล่าเรื่อง (Storyboard Meme Presenter)': [634, 'storyboard-meme', 1867],
+  'สร้างภาพคอลลาจโปรไฟล์สไตล์ Facebook Creator สุดหรู': [478, 'creator-collage', 2162],
+  'โปสเตอร์ท่องเที่ยวกราฟิกคอลลาจระดับนิตยสาร': [511, 'travel-poster', 1965],
+  'ภาพโปสเตอร์มีมแบบ 3 ช่องแนวตั้ง': [439, 'three-panel-meme', 2491],
+  'โปสเตอร์ตัวตนอินฟลูเอนเซอร์ระดับพรีเมียม': [491, 'influencer-poster', 2162],
+  'Pimberry KitKat Fantasy Cat Balloon Adventure': [438, 'cat-balloon', 1965],
+  'Meme Poster': [332, 'thai-meme-poster', 1965],
 };
 
 export function samplePicture(title: string, sample: string): { src: string; width: number; height: number } | null {
