@@ -1,30 +1,10 @@
+import { EXAMPLE_FLOWS } from '../shared/exampleFlows';
 import { isScript, toBase64 } from '../shared/files';
 import type { Seed } from '../shared/memoryStore';
 import { risksInFile } from '../shared/risks';
 import type { FileData, SkillFile } from '../shared/types';
 
-/** Two examples that only the demo has: a workflow from n8n, and a skill with files of its own. */
-const step = (name: string, type: string, x: number, parameters: object = {}, credentials?: object) =>
-  ({ parameters, id: `demo-${x}`, name, type, typeVersion: 1, position: [x, 300], ...(credentials && { credentials }) });
-const to = (...names: string[]) => ({ main: [names.map(node => ({ node, type: 'main', index: 0 }))] });
-
-const N8N = {
-  name: 'สรุปข้อร้องเรียนจากอีเมลลงตาราง',
-  nodes: [
-    step('เมื่อมีอีเมลใหม่', 'n8n-nodes-base.gmailTrigger', 0, { filters: { labelIds: ['INBOX'] } }, { gmailOAuth2: { id: '1', name: 'Gmail' } }),
-    step('ดึงข้อความจากอีเมล', 'n8n-nodes-base.code', 220, { jsCode: "return $input.all().map(i => ({ json: { subject: i.json.subject, text: (i.json.text || '').slice(0, 4000) } }));" }),
-    step('ให้ AI สรุปและจัดระดับความเร่งด่วน', 'n8n-nodes-base.openAi', 440, { prompt: '=สรุปข้อร้องเรียนนี้ไม่เกิน 3 บรรทัด และบอกระดับความเร่งด่วน: {{ $json.text }}' }, { openAiApi: { id: '2', name: 'OpenAI' } }),
-    step('บันทึกลงตาราง', 'n8n-nodes-base.googleSheets', 660, { operation: 'append' }, { googleSheetsOAuth2Api: { id: '3', name: 'Google Sheets' } }),
-    step('เร่งด่วนหรือไม่', 'n8n-nodes-base.if', 880),
-    step('แจ้งทีมที่ดูแล', 'n8n-nodes-base.httpRequest', 1100, { method: 'POST', url: 'https://api.line.me/v2/bot/message/push', sendBody: true }, { httpHeaderAuth: { id: '4', name: 'LINE' } }),
-  ],
-  connections: {
-    'เมื่อมีอีเมลใหม่': to('ดึงข้อความจากอีเมล'), 'ดึงข้อความจากอีเมล': to('ให้ AI สรุปและจัดระดับความเร่งด่วน'),
-    'ให้ AI สรุปและจัดระดับความเร่งด่วน': to('บันทึกลงตาราง'), 'บันทึกลงตาราง': to('เร่งด่วนหรือไม่'), 'เร่งด่วนหรือไม่': to('แจ้งทีมที่ดูแล'),
-  },
-  active: false, settings: { executionOrder: 'v1' },
-};
-
+/** Examples that only the demo has: workflows from n8n, and skills with files or a warning. */
 const SKILL = `---
 name: csv-quick-check
 description: ตรวจไฟล์ CSV ก่อนนำไปวิเคราะห์ ใช้เมื่อผู้ใช้แนบไฟล์ CSV แล้วขอให้ตรวจความครบถ้วนของข้อมูล
@@ -68,11 +48,7 @@ for (const [path, text] of Object.entries(PARTS)) {
 const base = { platforms: [], visibility: 'public', note: '', sample: '' } as const;
 const nothing = { variables: [], steps: [], roles: [] };
 export const EXAMPLES: (Seed & { files: FileData[] })[] = [
-  {
-    ...base, platforms: [], id: 9901, type: 'json', category: 'document', title: 'สรุปข้อร้องเรียนจากอีเมลลงตาราง (ตัวอย่าง n8n)', tags: ['n8n', 'อีเมล', 'ข้อร้องเรียน'],
-    summary: 'อ่านอีเมลที่เข้ามา ให้ AI สรุปและจัดระดับความเร่งด่วน บันทึกลง Google Sheets แล้วแจ้งทีมเมื่อเป็นเรื่องด่วน',
-    content: { ...nothing, blocks: [{ name: 'JSON', text: JSON.stringify(N8N, null, 2) }] }, files: [],
-  },
+  ...EXAMPLE_FLOWS.map((flow, i) => ({ ...flow, id: 9911 + i, files: [] })),
   {
     ...base, platforms: ['claude'], id: 9902, type: 'skill', category: 'data-analytics', title: 'ตรวจไฟล์ CSV ก่อนวิเคราะห์ (ตัวอย่างที่มีไฟล์ประกอบ)', tags: ['csv', 'ตรวจข้อมูล'],
     summary: 'นับแถว หาช่องว่างและแถวซ้ำในไฟล์ CSV แล้วสรุปว่าควรแก้อะไรก่อนนำไปวิเคราะห์',

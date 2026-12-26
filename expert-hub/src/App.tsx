@@ -249,7 +249,7 @@ function SignIn({ why, onClose, onSignIn, demo }: { why: string; onClose(): void
   );
 }
 
-function Confirm({ title, note, yes, no = 'เก็บไว้', answer }: Question & { answer(yes: boolean): void }) {
+function Confirm({ title, note, yes, no = 'เก็บไว้', mild, answer }: Question & { answer(yes: boolean): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -261,7 +261,7 @@ function Confirm({ title, note, yes, no = 'เก็บไว้', answer }: Que
       <h2 id="confirm-title">{title}</h2>
       {note && <p id="confirm-note">{note}</p>}
       {/* The second half of a double click must not count as the answer. */}
-      <div className="row"><button className="btn" onClick={() => answer(false)}>{no}</button><button className="btn danger" onClick={e => { if (e.detail < 2) answer(true); }}>{yes}</button></div>
+      <div className="row"><button className="btn" onClick={() => answer(false)}>{no}</button><button className={`btn ${mild ? 'main' : 'danger'}`} onClick={e => { if (e.detail < 2) answer(true); }}>{yes}</button></div>
     </dialog>
   );
 }

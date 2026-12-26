@@ -2,7 +2,7 @@ import { FileCode, FileText, Info, Play, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { sizeOf, sizeText } from '../shared/files';
 import type { Flow } from '../shared/flow';
-import type { Risk, SkillFile } from '../shared/types';
+import type { ItemType, Risk, SkillFile } from '../shared/types';
 
 const FEW = 8;
 /** The first few of a long list, and a button for the rest. */
@@ -51,18 +51,19 @@ export function Files({ files, onRemove }: { files: SkillFile[]; onRemove?(path:
 }
 
 /** What the automatic check found. It must never read as a promise that a file is safe. */
-export function Risks({ risks }: { risks: Risk[] }) {
+export function Risks({ risks, of }: { risks: Risk[]; of: ItemType }) {
+  const it = of === 'skill' || of === 'json' ? 'ไฟล์' : 'รายการ';
   const { shown, more } = useFew(risks, 'จุด');
   const strong = risks.filter(r => r.strong).length;
   return (
     <section className="risks" aria-label="ผลตรวจโค้ดและคำสั่ง">
       <h2>ผลตรวจโค้ดและคำสั่ง</h2>
       {strong > 0 ? <p className="warn strong"><TriangleAlert size={18} aria-hidden="true" />พบ {strong} จุดที่ควรอ่านให้แน่ใจก่อนใช้ อาจมีเหตุผลที่ดี แต่ก็เป็นวิธีที่คนใช้ซ่อนสิ่งอันตราย</p>
-        : risks.length > 0 ? <p className="warn"><Info size={18} aria-hidden="true" />ไฟล์นี้ทำสิ่งต่อไปนี้ได้ ซึ่งพบได้ในงานทั่วไป ดูว่าตรงกับที่คุณคาดไว้หรือไม่</p>
+        : risks.length > 0 ? <p className="warn"><Info size={18} aria-hidden="true" />{it}นี้ทำสิ่งต่อไปนี้ได้ ซึ่งพบได้ในงานทั่วไป ดูว่าตรงกับที่คุณคาดไว้หรือไม่</p>
         : <p>ไม่พบรูปแบบอันตรายที่ระบบรู้จัก</p>}
       {risks.length > 0 && <ul>{shown.map((r, i) => <li key={i} className={r.strong ? 'strong' : ''}><b>{r.what}</b><span>{r.where}</span>{r.text && <code>{r.text}</code>}</li>)}</ul>}
       {more}
-      <p className="note">ระบบตรวจจากรูปแบบที่รู้จักเท่านั้น จึงรับรองไม่ได้ว่าไฟล์ปลอดภัย ใช้เฉพาะไฟล์จากคนที่คุณเชื่อถือ</p>
+      <p className="note">ระบบตรวจจากรูปแบบที่รู้จักเท่านั้น จึงรับรองไม่ได้ว่า{it}นี้ปลอดภัย ใช้เฉพาะ{it}จากคนที่คุณเชื่อถือ</p>
     </section>
   );
 }

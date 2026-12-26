@@ -7,7 +7,7 @@ import { compile, fieldsOf, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
 import { cardText, similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
 import type { Content, Item, ItemDetail, Risk, Variable } from '../shared/types';
-import { Held, held } from './Approval';
+import { Held, held, Withdraw } from './Approval';
 import { call, filled, getClient, keepFilled } from './client';
 import { CoverArt, TYPE_ICONS } from './Cover';
 import { Files, FlowView, Risks } from './FileView';
@@ -98,7 +98,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
         <CoverArt item={item} />
         <div>
           <p className="kind"><Icon size={18} aria-hidden="true" />{TYPE_NAMES[item.type]} {categoryOf(item.category).name}{item.visibility === 'private' && ' (ส่วนตัว)'}</p>
-          <h1>{item.title}</h1>
+          <h1 id="item-title" tabIndex={-1}>{item.title}</h1>
           <p className="facts">
             {item.verified && <span><BadgeCheck size={17} aria-hidden="true" />ผ่านการตรวจสอบ</span>}
             {item.ratingCount > 0 && <span><Star size={16} fill="currentColor" aria-hidden="true" />{item.ratingAvg.toFixed(1)} ({item.ratingCount})</span>}
@@ -120,6 +120,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
           <button className="btn" aria-label="แชร์ลิงก์" onClick={share}><Link2 size={18} /><span className="long">แชร์ลิงก์</span><span className="short">แชร์</span></button>
           {mayEdit && <a className="btn owner" href={`#edit-${item.id}`}><Pencil size={18} />แก้ไข</a>}
           {me?.role === 'admin' && <button className="btn" onClick={() => act(() => call('POST', `items/${item.id}/verify`, { on: !item.verified }))}><BadgeCheck size={18} />{item.verified ? 'ถอนการรับรอง' : 'รับรองคุณภาพ'}</button>}
+          {me?.role === 'admin' && me.id !== item.ownerId && item.visibility === 'public' && item.approval === 'ok' && detail.risks.length > 0 && <Withdraw item={item} onDone={reload} />}
           {mayEdit && <button className="btn" onClick={remove}><Trash2 size={18} />ลบ</button>}
         </div>
         {saving && <SaveTo item={item} />}
@@ -245,7 +246,7 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
 
       {flow && <section aria-label="ไฟล์นี้ทำอะไร"><h2>ไฟล์นี้ทำอะไร</h2><FlowView flow={flow} /></section>}
       {files.length > 0 && <section aria-label="ไฟล์ใน skill นี้"><h2>ไฟล์ประกอบ</h2><Files files={files} /></section>}
-      {(isSkill || isJson) && <Risks risks={risks} />}
+      {(isSkill || isJson || risks.length > 0) && <Risks risks={risks} of={item.type} />}
 
       <div className={`composer ${fields.length ? '' : 'wide'}`}>
         {fields.length > 0 && (

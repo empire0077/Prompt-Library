@@ -107,7 +107,7 @@ export default function Editor({ id }: { id: number | null }) {
     );
   }
 
-  const set = (patch: Partial<ItemInput>) => { setDraft({ ...draft, ...patch }); setProblem(null); };
+  const set = (patch: Partial<ItemInput>) => { setDraft({ ...draft, ...patch }); setProblem(null); setError(''); setBadFile(''); };
   const startOver = async () => {
     if (!await hub.confirm({ title: 'ทิ้งร่างนี้?', note: 'สิ่งที่พิมพ์ไว้และยังไม่ได้บันทึกจะหายไป', yes: 'ทิ้งร่าง' })) return;
     forget(key); setResumed(false); setProblem(null); setError(''); setBadFile(''); setOpened('');
@@ -159,12 +159,14 @@ export default function Editor({ id }: { id: number | null }) {
     setBadFile(''); setOpened('');
     const isJson = draft.type === 'json';
     const isZip = !isJson && /\.(zip|skill)$/i.test(file.name);
+    if (!isJson && !isZip && !/\.(md|markdown|txt)$/i.test(file.name)) return setBadFile('เปิดไฟล์นี้ไม่ได้ ใช้ได้เฉพาะ .md, .txt, .zip และ .skill');
     // A packed file holds more than its own size, and what is inside is measured before it is unpacked.
     const most = isJson ? MAX_JSON_TEXT * 3 : isZip ? MAX_FILES_BYTES * 2 : MAX_SKILL_TEXT * 3;
     try {
       if (file.size > most) throw new Error(`ไฟล์นี้ใหญ่เกินไป (${sizeText(file.size)})`);
       const { text, files, left } = isZip ? openSkill(new Uint8Array(await file.arrayBuffer())) : { text: await file.text(), files: [], left: 0 };
       if (text.length > (isJson ? MAX_JSON_TEXT : MAX_SKILL_TEXT)) throw new Error(`เนื้อหายาวเกิน ${(isJson ? MAX_JSON_TEXT : MAX_SKILL_TEXT).toLocaleString()} ตัวอักษร`);
+      if (/[\0\ufffd]/.test(text)) throw new Error('อ่านข้อความในไฟล์นี้ไม่ได้ เปิดไฟล์แล้วบันทึกใหม่เป็นข้อความธรรมดาแบบ UTF-8');
       const read = isJson ? readJson(text) : null;
       if (read && 'problem' in read) throw new Error(read.problem);
       if (!await mayReplace()) return;
@@ -251,6 +253,7 @@ export default function Editor({ id }: { id: number | null }) {
                 <Files files={draft.content.files} onRemove={path => { const { files = [], ...content } = draft.content; const rest = files.filter(f => f.path !== path); set({ content: { ...content, ...(rest.length && { files: rest }) } }); }} />
               </fieldset>
             )}
+            {draft.type !== 'skill' && draft.type !== 'json' && <Warned type={draft.type} content={draft.content} waits={hub.catalog.me.role !== 'admin'} />}
             {(draft.type === 'skill' || draft.type === 'json') && <Checked type={draft.type} content={draft.content} saved={id !== null} waits={hub.catalog.me.role !== 'admin'} onText={text => setContent({ blocks: [{ ...blocks[0], text }] })} />}
             {(draft.type === 'prompt' || draft.type === 'agent') && (
               <div className="row">
@@ -324,10 +327,18 @@ function Checked({ type, content, saved, waits, onText }: { type: ItemType; cont
       )}
       {secrets.length === 0 && <p className="note">ไม่พบรหัสหรือกุญแจในรูปแบบที่ระบบรู้จัก แต่ระบบอาจตรวจไม่ครบ อ่านทวนอีกครั้งก่อนแชร์</p>}
       {flow && <section aria-label="ไฟล์นี้ทำอะไร"><h2>ไฟล์นี้ทำอะไร</h2><FlowView flow={flow} /></section>}
-      <Risks risks={risks} />
-      {waits && risks.length > 0 && <p className="note">เมื่อแชร์ให้ทุกคน รายการนี้ต้องรอผู้ดูแลอนุมัติก่อน เพราะมีจุดที่ระบบเตือน</p>}
+      <Risks risks={risks} of={type} />
+      {waits && risks.length > 0 && WAITS}
     </>
   );
+}
+
+const WAITS = <p className="note">เมื่อแชร์ให้ทุกคน รายการนี้ต้องรอผู้ดูแลอนุมัติก่อน เพราะมีจุดที่ระบบเตือน</p>;
+/** Most prompts have nothing to point out, so this only appears when there is something. */
+function Warned({ type, content, waits }: { type: ItemType; content: Content; waits: boolean }) {
+  const late = useDeferredValue(content);
+  const risks = useMemo(() => risksIn(type, late), [type, late]);
+  return risks.length > 0 && <div><Risks risks={risks} of={type} />{waits && WAITS}</div>;
 }
 
 function Interview({ brief: b, setBrief: setB, onDone, onSkip }: { brief: Brief; setBrief(b: Brief): void; onDone(b: Brief): void; onSkip(): void }) {

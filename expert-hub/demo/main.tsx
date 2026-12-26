@@ -25,6 +25,7 @@ async function start() {
   const save = () => keep('demo', { version: VERSION, state: store.state });
   const store: MemoryStore = saved?.version === VERSION ? new MemoryStore(saved.state, save) : MemoryStore.fromSeeds([...extra, ...STARTERS], save);
   for (const { files, ...seed } of EXAMPLES) store.addOnce(seed, files);
+  await store.archiveItem(9901); // an earlier example that browsers may still hold
   let user: User | null = remember('demo-member', false) ? MEMBER : null;
   const setUser = (u: User | null) => { user = u; keep('demo-member', !!u); };
 

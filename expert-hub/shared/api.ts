@@ -243,6 +243,13 @@ async function route(store: Store, user: User | null, { method, path, body }: Ap
     case 'POST items/:n/approval': {
       if (member().role !== 'admin') throw new Refusal(403, 'เฉพาะผู้ดูแลระบบ');
       const { item } = await readable(nums[0]);
+      if (data.undo === true) {
+        // Back to waiting, so others stop seeing it. Without a finding there would be nothing to decide about.
+        const { content } = await readable(item.id);
+        if (item.visibility !== 'public' || item.approval !== 'ok' || !risksIn(item.type, content).length) throw new Refusal(400, 'รายการนี้ไม่มีการอนุมัติให้ถอน');
+        if (!await store.setApproval(item.id, Number(data.version), 'waiting', '')) throw new Refusal(409, 'รายการนี้ถูกแก้ไขหลังจากที่คุณเปิดดู ปิดแล้วเปิดใหม่เพื่ออ่านฉบับล่าสุด');
+        return { ok: true };
+      }
       const note = text(data.note, 500);
       if (data.approve !== true && !note) throw new Refusal(400, 'บอกเหตุผลให้เจ้าของรายการรู้ก่อน');
       const done = await store.setApproval(item.id, Number(data.version), data.approve === true ? 'ok' : 'declined', data.approve === true ? '' : note);

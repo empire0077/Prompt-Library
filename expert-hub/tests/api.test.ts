@@ -125,9 +125,20 @@ for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', databas
       assert.deepEqual(await sees(null, id), HID);
 
       const turned = (await call(ann, 'POST', 'items', input({}, 'rm -rf /'))).body;
-      assert.equal(turned.approval, 'ok', 'a prompt runs nothing');
+      assert.equal(turned.approval, 'waiting', 'every type is checked');
       const { status, body } = await call(ann, 'PUT', `items/${turned.id}`, skill('rm -rf /'));
       assert.ok(status !== 200 || body.approval === 'waiting', 'a prompt cannot become an unchecked skill');
+
+      // An approval can be taken back, by an admin only, and only where there is something to decide about.
+      const taken = (await call(ann, 'POST', 'items', skill('rm -rf ./x'))).body.id;
+      await call(admin, 'POST', `items/${taken}/approval`, { approve: true, version: 1 });
+      assert.equal((await call(ann, 'POST', `items/${taken}/approval`, { undo: true, version: 1 })).status, 403);
+      assert.equal((await call(admin, 'POST', `items/${taken}/approval`, { undo: true, version: 9 })).status, 409);
+      assert.equal((await call(admin, 'POST', `items/${taken}/approval`, { undo: true, version: 1 })).status, 200);
+      assert.deepEqual(await sees(null, taken), HID);
+      assert.ok((await call(admin, 'GET', 'approvals')).body.some((w: any) => w.item.id === taken));
+      const plain = (await call(ann, 'POST', 'items', input())).body.id;
+      assert.equal((await call(admin, 'POST', `items/${plain}/approval`, { undo: true, version: 1 })).status, 400);
 
       const own = (await call(admin, 'POST', 'items', skill('rm -rf /'))).body;
       assert.equal(own.approval, 'ok');

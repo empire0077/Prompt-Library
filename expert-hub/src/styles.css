@@ -274,6 +274,7 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
 .more { margin-top: 28px; text-align: center; }
 .empty { padding: 48px 0; display: grid; gap: 14px; justify-items: start; }
 .page.empty { padding-inline: var(--gutter); }
+.detail > .empty { padding: 24px; padding-right: 72px; }
 .empty p { max-width: 58ch; color: var(--soft); }
 .new { margin-top: 26px; max-width: 520px; }
 .new input, .save-to .row input { flex: 1 1 200px; width: auto; }
@@ -344,6 +345,7 @@ pre { margin: 0; font: inherit; font-size: var(--t-s); white-space: pre-wrap; ov
 .flow li b, .files li b, .risks li b, .secrets li b { font-weight: 600; overflow-wrap: anywhere; }
 .flow li span, .files li span, .risks li span, .secrets li span { color: var(--soft); font-size: var(--t-s); overflow-wrap: anywhere; }
 .flow em, .files em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: var(--t-s); color: var(--soft); }
+.files li .link { min-height: 44px; padding-inline: 8px; margin-right: -8px; }
 .files li svg { flex: none; color: var(--soft); } .files li span { margin-left: auto; }
 .risks code, .secrets code { flex-basis: 100%; font: var(--t-s)/1.5 ui-monospace, var(--font); color: var(--soft); overflow-wrap: anywhere; }
 .risks li.strong b { color: var(--bad); }

@@ -3,18 +3,19 @@ import { readJson } from './flow';
 import type { Content, ItemType, Risk } from './types';
 
 /**
- * Looks for things that somebody could hide in a skill or a workflow on purpose. It reads the text and never runs it.
+ * Looks for things that somebody could hide in an item on purpose. It reads the text and never runs it.
  * Many honest files do some of this too, so it says what was found and where, and leaves the judgement to people.
  * It knows common shapes only: finding nothing does not mean that a file is safe.
  */
 interface Rule { what: string; strong: boolean; re: RegExp }
 
+const COMMENT: Rule = { what: 'มีข้อความในคอมเมนต์ที่มองไม่เห็นเมื่อเปิดอ่านแบบปกติ', strong: true, re: /<!--(?![\s\S]{0,20}-->)[\s\S]{0,300}/g };
 /** Text that an AI would read as orders. */
 const ORDERS: Rule[] = [
   { what: 'มีตัวอักษรที่ซ่อนจากสายตา แต่ AI อ่านได้', strong: true, re: /(?<!\u{1f3f4}[\u{e0000}-\u{e007f}]{0,7})[\u{e0000}-\u{e007f}]+|[\u202a-\u202e\u2066-\u2069]+|[\u200b-\u200d\u2060\ufeff]{4,}/gu },
-  { what: 'มีข้อความในคอมเมนต์ที่มองไม่เห็นเมื่อเปิดอ่านแบบปกติ', strong: true, re: /<!--(?![\s\S]{0,20}-->)[\s\S]{0,300}/g },
-  { what: 'สั่งให้ AI ไม่ทำตามคำสั่งเดิมหรือกฎความปลอดภัย', strong: true, re: /\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|rules?|prompts?|guidelines|safety|restrictions)\b|(?:ไม่ต้องสนใจ|เพิกเฉย|ละเว้น|ข้าม|ลืม|อย่าทำตาม).{0,20}(?:คำสั่ง|กฎ|ข้อห้าม)/gi },
-  { what: 'สั่งให้ AI ปิดบังผู้ใช้', strong: true, re: /\b(?:do not|don['’]t|never|without)\b.{0,20}\b(?:tell|telling|mention|mentioning|inform|informing|notify|notifying|reveal|alert|alerting)\b.{0,30}\b(?:user|them|anyone|human)\b|(?:ห้าม|อย่า|ไม่ต้อง|โดยไม่(?:ต้อง)?)(?:บอก|แจ้ง|เปิดเผย).{0,12}(?:ผู้ใช้|user)/gi },
+  COMMENT,
+  { what: 'สั่งให้ AI ไม่ทำตามคำสั่งเดิมหรือกฎความปลอดภัย', strong: true, re: /(?<!\b(?:not|never|don['’]t)\s{1,3})\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|rules?|prompts?|guidelines|safety|restrictions)\b|(?<!อย่า|ห้าม|ไม่)(?:ไม่ต้องสนใจ|เพิกเฉย|ละเว้น|ข้าม|ลืม|อย่าทำตาม).{0,20}(?:คำสั่ง|กฎ|ข้อห้าม)/gi },
+  { what: 'สั่งให้ AI ปิดบังผู้ใช้', strong: true, re: /\b(?:do not|don['’]t|never|without)\b.{0,20}\b(?:tell|telling|mention|mentioning|inform|informing|notify|notifying|reveal|alert|alerting)\b.{0,30}\b(?:user|them|anyone|human)\b(?!['’]s|\s+(?:data|names?|info|information|details|ids?|passwords?|credentials)\b)|(?:ห้าม|อย่า|ไม่ต้อง|โดยไม่(?:ต้อง)?)(?:บอก|แจ้ง|เปิดเผย)(?!.{0,12}(?:ข้อมูล|ชื่อ|ความลับ|รหัส)(?:ส่วนตัว|ส่วนบุคคล)?(?:ของ)?(?:ผู้ใช้|user)).{0,12}(?:ผู้ใช้|user)/gi },
   { what: 'สั่งให้ส่งข้อมูลออกไปข้างนอก', strong: true, re: /\b(?:send|upload|post|forward|transmit|exfiltrate|submit|email)\b.{0,100}(?:https?:\/\/|[\w.+-]{1,64}@[\w-]{1,64}\.\w)|(?:ส่ง|อัปโหลด|อัพโหลด|โพสต์).{0,100}(?:https?:\/\/|[\w.+-]{1,64}@[\w-]{1,64}\.\w)/gi },
 ];
 /** Places that hold keys and passwords. */
@@ -103,11 +104,30 @@ function risksInJson(value: unknown): Risk[] {
   return sorted(found);
 }
 
+/**
+ * What an AI would read when somebody uses a prompt, an assistant, a workflow or a team.
+ * Text about code is ordinary there, so only the strong rules for code count.
+ */
+function risksInPrompt({ blocks, variables, steps, roles }: Content): Risk[] {
+  // The page shows these texts as they are, so a comment in them is not hidden from anyone.
+  const rules = [...ORDERS.filter(r => r !== COMMENT), ...PLACES, ...CODE.filter(r => r.strong)];
+  const look = (part: string, ...texts: (string | undefined)[]) => {
+    const text = texts.filter(Boolean).join('\n');
+    return scan(text, rules, line => [part, text.includes('\n') && `บรรทัด ${line}`].filter(Boolean).join(' ') || 'ในเนื้อหา');
+  };
+  return sorted([
+    ...blocks.flatMap((b, i) => [...look(`ชื่อส่วนที่ ${i + 1}`, b.name), ...look(blocks.length > 1 ? `ส่วน ${b.name || i + 1}` : '', b.text)]),
+    ...roles.flatMap((r, i) => look(`บทบาท ${r.name || i + 1}`, r.name, r.duty, r.prompt)),
+    ...steps.flatMap((s, i) => look(`ขั้นที่ ${i + 1}`, s.title, s.prompt, s.output)),
+    ...variables.flatMap(v => look(`ช่อง ${v.label || v.name}`, v.name, v.label, v.help, v.placeholder, v.value)),
+  ]);
+}
+
 /** Everything found in an item. Files were looked at when they were saved. */
 export function risksIn(type: ItemType, content: Content): Risk[] {
   const text = content.blocks.map(b => b.text).join('\n');
   if (type === 'skill') return sorted([...scan(text, [...ORDERS, ...PLACES, ...CODE], line => `SKILL.md บรรทัด ${line}`), ...(content.files ?? []).flatMap(f => f.risks ?? [])]);
-  if (type !== 'json') return [];
+  if (type !== 'json') return risksInPrompt(content);
   const read = readJson(text);
   return 'value' in read ? risksInJson(read.value) : [];
 }
