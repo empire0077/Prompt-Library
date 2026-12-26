@@ -6,8 +6,8 @@ export interface Client {
   send: Transport;
   signIn(): void;
   signOut(): Promise<void>;
-  /** The demo page cannot save files, so it hides the download buttons. */
-  canDownload: boolean;
+  /** False when the file was not saved. */
+  download(name: string, data: string | Uint8Array): Promise<boolean>;
   demo: boolean;
 }
 
@@ -25,7 +25,14 @@ export const server: Client = {
   },
   signIn() { location.href = `/api/auth/start?to=${encodeURIComponent(location.hash)}`; },
   async signOut() { await fetch('/api/auth/signout', { method: 'POST' }); },
-  canDownload: true,
+  async download(name, data) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data as BlobPart], { type: typeof data === 'string' ? 'text/plain;charset=utf-8' : 'application/zip' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return true;
+  },
   demo: false,
 };
 
@@ -68,12 +75,4 @@ export function keepFilled(id: number, values: Record<string, string>) {
 export function forgetFilled() {
   typed.clear();
   try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(FILLED)) sessionStorage.removeItem(k); } catch { /* nothing was kept */ }
-}
-
-export function download(name: string, text: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

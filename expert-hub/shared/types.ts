@@ -1,5 +1,5 @@
-export type ItemType = 'prompt' | 'skill' | 'agent' | 'workflow' | 'team';
-export const ITEM_TYPES: ItemType[] = ['prompt', 'skill', 'agent', 'workflow', 'team'];
+export type ItemType = 'prompt' | 'skill' | 'agent' | 'workflow' | 'team' | 'json';
+export const ITEM_TYPES: ItemType[] = ['prompt', 'skill', 'agent', 'workflow', 'team', 'json'];
 
 export interface Block { name: string; text: string }
 export interface Variable {
@@ -13,11 +13,29 @@ export interface Variable {
 export interface Step { title: string; by: 'ai' | 'human'; prompt: string; output: string }
 export interface Role { name: string; duty: string; prompt: string }
 
+/** Something worth a look before a skill or a workflow is used. Strong ones are rarely innocent. */
+export interface Risk { what: string; strong: boolean; where: string; text: string }
+
+/** A file that comes with a skill, next to its SKILL.md. The bytes are kept apart, under their hash. */
+export interface SkillFile {
+  path: string;
+  size: number;
+  hash: string;
+  script: boolean;
+  /** Found by the server when the file was saved. */
+  risks?: Risk[];
+  /** Base64, only on the way in: a file that is not saved yet. */
+  data?: string;
+}
+export interface FileData { hash: string; data: string }
+
 export interface Content {
   blocks: Block[];
   variables: Variable[];
   steps: Step[];
   roles: Role[];
+  /** Skills only, and left out when there are none. */
+  files?: SkillFile[];
 }
 
 export interface User {
@@ -32,6 +50,8 @@ export type PublicUser = Omit<User, 'email'>;
 
 export interface Category { slug: string; name: string }
 
+export type Approval = 'ok' | 'waiting' | 'declined';
+
 export interface Item {
   id: number;
   type: ItemType;
@@ -45,6 +65,10 @@ export interface Item {
   ownerId: number;
   ownerName: string;
   version: number;
+  /** Skills and JSON with something in them that the check points out wait for an admin before others can see them. */
+  approval: Approval;
+  /** What the admin wrote when declining. */
+  approvalNote: string;
   quality: number;
   /** Outline of the content, used to draw the cover: >0 is text, <0 is a blank to fill in. */
   shape: number[][];
@@ -81,6 +105,8 @@ export interface ItemDetail {
   reviews: Review[];
   comments: Comment[];
   versions: VersionInfo[];
+  /** Worked out by the server, whatever page or program the item was saved from. */
+  risks: Risk[];
 }
 
 export interface Collection {
@@ -100,6 +126,9 @@ export interface Insights {
   /** Searches that found nothing. Admins only; empty for everyone else. */
   misses: { query: string; count: number }[];
 }
+
+/** An item that waits for an admin, with what the check found in it. */
+export interface Waiting { item: Item; risks: Risk[] }
 
 export interface Catalog {
   me: PublicUser | null;

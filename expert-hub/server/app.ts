@@ -37,7 +37,7 @@ const RETURN_COOKIE = 'return_to';
 
 const app = express();
 app.set('trust proxy', true);
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '4mb' }));
 app.use(cookieParser());
 
 async function currentUser(req: express.Request): Promise<User | null> {

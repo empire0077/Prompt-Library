@@ -99,7 +99,7 @@ test('a generated prompt meets every structure check except the sample', () => {
 });
 
 test('quality points add up to 100 for every type', () => {
-  for (const type of ['prompt', 'skill', 'agent', 'workflow', 'team'] as const) {
+  for (const type of ['prompt', 'skill', 'agent', 'workflow', 'team', 'json'] as const) {
     assert.equal(checksFor(type, emptyContent(), '').reduce((s, c) => s + c.points, 0), 100);
     assert.equal(scoreOf(checksFor(type, emptyContent(), '')), 0);
   }

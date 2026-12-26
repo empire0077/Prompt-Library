@@ -6,6 +6,7 @@ import type { User } from '../shared/types';
 import App from '../src/App';
 import { keep, remember, useClient } from '../src/client';
 import '../src/styles.css';
+import { EXAMPLES } from './examples';
 
 /** The real API code, running in the page on a copy of the library. */
 const VERSION = 1;
@@ -23,6 +24,7 @@ async function start() {
   const saved = remember<{ version: number; state: MemoryState } | null>('demo', null);
   const save = () => keep('demo', { version: VERSION, state: store.state });
   const store: MemoryStore = saved?.version === VERSION ? new MemoryStore(saved.state, save) : MemoryStore.fromSeeds([...extra, ...STARTERS], save);
+  for (const { files, ...seed } of EXAMPLES) store.addOnce(seed, files);
   let user: User | null = remember('demo-member', false) ? MEMBER : null;
   const setUser = (u: User | null) => { user = u; keep('demo-member', !!u); };
 
@@ -37,7 +39,13 @@ async function start() {
     send: async req => structuredClone(await handleApi(store, user, structuredClone(req))),
     signIn() { setUser(MEMBER); refresh(); },
     async signOut() { setUser(null); },
-    canDownload: false,
+    // The page around the demo saves files, after asking the person.
+    async download(filename, data) {
+      const claude = (window as unknown as { claude?: { use(name: string): Promise<{ save(f: { filename: string; data: string | Uint8Array }): Promise<unknown> } | null> } }).claude;
+      const files = await claude?.use('downloads');
+      if (!files) throw new Error('หน้านี้ดาวน์โหลดไม่ได้ เปิดตัวทดลองในเบราว์เซอร์แล้วลองใหม่');
+      try { await files.save({ filename, data }); return true; } catch { return false; }
+    },
     demo: true,
   });
   render();

@@ -1,14 +1,19 @@
 import { BadgeCheck, Check, Copy, Download, ExternalLink, FolderPlus, Heart, Link2, Pencil, Star, Trash2, TriangleAlert, User as Person, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { categoryOf, cautionFor, jobsFor, PLATFORMS } from '../shared/categories';
+import { fromBase64 } from '../shared/files';
+import { flowIn, type Flow } from '../shared/flow';
 import { compile, fieldsOf, skillMeta } from '../shared/content';
 import { checksFor, scoreOf } from '../shared/quality';
 import { cardText, similar, TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
-import type { Content, Item, ItemDetail, Variable } from '../shared/types';
-import { call, download, filled, getClient, keepFilled } from './client';
+import type { Content, Item, ItemDetail, Risk, Variable } from '../shared/types';
+import { Held, held } from './Approval';
+import { call, filled, getClient, keepFilled } from './client';
 import { CoverArt, TYPE_ICONS } from './Cover';
+import { Files, FlowView, Risks } from './FileView';
 import { dateTh, useHub } from './hub';
 import { Card, Rail } from './Rail';
+import { packSkill } from './zip';
 
 export function Stars({ value, onPick }: { value: number; onPick?: (n: number) => void }) {
   if (!onPick) {
@@ -69,6 +74,7 @@ const TABS = ['reviews', 'quality', 'versions'] as const;
 
 function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: ReturnType<typeof useHub>; reload(): Promise<void>; onClose(): void }) {
   const { item, content, sample } = detail;
+  const flow = useMemo(() => (item.type === 'json' ? flowIn(content.blocks[0]?.text ?? '') : null), [item.type, content]);
   const { me } = hub.catalog;
   const mayEdit = !!me && (me.role === 'admin' || me.id === item.ownerId);
   const Icon = TYPE_ICONS[item.type];
@@ -104,6 +110,7 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
       </header>
 
       <div className="body">
+        {held(item) && <Held item={item} onDone={reload} />}
         {/* A description with no Thai in it is introduced by its short Thai text. */}
         {!/[ก-๙]/.test(item.summary) && cardText(item) !== item.summary && <p className="summary">{cardText(item)}</p>}
         <p className="summary">{item.summary}</p>
@@ -116,9 +123,9 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
           {mayEdit && <button className="btn" onClick={remove}><Trash2 size={18} />ลบ</button>}
         </div>
         {saving && <SaveTo item={item} />}
-        <Guide item={item} content={content} />
+        <Guide item={item} content={content} flow={flow} />
 
-        <Use item={item} content={content} sample={sample} />
+        <Use item={item} content={content} sample={sample} risks={detail.risks} flow={flow} />
 
         <div className="tabs" role="tablist" aria-label="ข้อมูลเพิ่มเติม" onKeyDown={e => {
           const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -141,8 +148,13 @@ function Loaded({ detail, hub, reload, onClose }: { detail: ItemDetail; hub: Ret
   );
 }
 
+/** A name that every computer accepts. */
+const fileName = (name: string, fallback: string) => name.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || fallback;
+/** Long files are shown in part. Copying and downloading always take the whole. */
+const SHOWN = 20_000;
+
 /** What to know before using an item. Built only from what the item really holds. */
-function Guide({ item, content }: { item: Item; content: Content }) {
+function Guide({ item, content, flow }: { item: Item; content: Content; flow: Flow | null }) {
   const fields = fieldsOf(item.type, content).map(f => f.label || f.name.replace(/_/g, ' '));
   const who = jobsFor(item.category);
   const last = content.steps.at(-1)?.output;
@@ -151,7 +163,7 @@ function Guide({ item, content }: { item: Item; content: Content }) {
       <dl>
         <div><dt>{TYPE_NAMES[item.type]} คืออะไร</dt><dd>{item.type === 'prompt' && fields.length ? 'คำสั่งสำเร็จรูปที่มีช่องให้เติมข้อมูลของคุณ' : TYPE_ABOUT[item.type]}</dd></div>
         {who.length > 0 && <div><dt>เหมาะกับ</dt><dd>{who.join(', ')}</dd></div>}
-        <div><dt>ต้องเตรียม</dt><dd>{fields.length ? fields.slice(0, 4).join(', ') + (fields.length > 4 ? ` และอีก ${fields.length - 4} ช่อง` : '') : 'ไม่มีช่องให้เติม แนบข้อมูลของคุณต่อใน AI ได้เลย'}</dd></div>
+        <div><dt>ต้องเตรียม</dt><dd>{flow ? (flow.app ? `โปรแกรม ${flow.app}` : 'โปรแกรมที่ใช้สร้างไฟล์นี้') + (flow.services.length ? ` และบัญชี ${flow.services.slice(0, 4).join(', ')}${flow.services.length > 4 ? ` และอีก ${flow.services.length - 4} บริการ` : ''}` : '') : fields.length ? fields.slice(0, 4).join(', ') + (fields.length > 4 ? ` และอีก ${fields.length - 4} ช่อง` : '') : 'ไม่มีช่องให้เติม แนบข้อมูลของคุณต่อใน AI ได้เลย'}</dd></div>
         {(last || item.hasSample) && <div><dt>สิ่งที่ได้</dt><dd>{last || 'กดดู "ตัวอย่างผลลัพธ์" ด้านล่าง'}</dd></div>}
       </dl>
       <p><TriangleAlert size={18} aria-hidden="true" />{cautionFor(item.category)}{!item.verified && ' รายการนี้ยังไม่มีผู้ดูแลรับรอง'}</p>
@@ -159,7 +171,7 @@ function Guide({ item, content }: { item: Item; content: Content }) {
   );
 }
 
-function Use({ item, content, sample }: { item: Item; content: Content; sample: string }) {
+function Use({ item, content, sample, risks, flow }: { item: Item; content: Content; sample: string; risks: Risk[]; flow: Flow | null }) {
   const hub = useHub();
   const fields = useMemo(() => fieldsOf(item.type, content), [item.type, content]);
   const [values, setValues] = useState<Record<string, string>>(() => { const kept = filled(item.id); return Object.fromEntries(fields.map(f => [f.name, kept[f.name] ?? f.value ?? ''])); });
@@ -169,12 +181,28 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
   const text = useMemo(() => compile(item.type, item.title, content, values), [item, content, values]);
   const blanks = fields.filter(f => !values[f.name]?.trim());
   const isSkill = item.type === 'skill';
+  const isJson = item.type === 'json';
+  const files = content.files ?? [];
   const skillName = isSkill ? skillMeta(content.blocks[0]?.text ?? '').name : '';
 
   const copy = async (what: string, body: string) => {
     if (!await hub.use(item, body, blanks.filter(f => body.includes(`{${f.name}}`)).length)) return;
     setCopied(what);
     setTimeout(() => setCopied(''), 2500);
+  };
+  const [packing, setPacking] = useState(false);
+  const save = async () => {
+    setPacking(true);
+    try {
+      let done: boolean;
+      if (isSkill) {
+        const folder = fileName(skillName, `skill-${item.id}`);
+        const parts = files.length ? await call<{ path: string; data: string }[]>('GET', `items/${item.id}/files`) : [];
+        done = await getClient().download(`${folder}.zip`, packSkill(folder, text, parts.map(f => ({ path: f.path, data: fromBase64(f.data) }))));
+      } else done = await getClient().download(isJson ? `${fileName(item.title, `json-${item.id}`)}.json` : `${item.type}-${item.id}.md`, text);
+      if (done) hub.count(item);
+    } catch (e) { hub.say((e as Error).message); }
+    setPacking(false);
   };
   const part = (key: string, title: string, prompt: string) => prompt.trim() && (
     <button className="btn small" onClick={() => copy(key, compile('prompt', title, { blocks: [{ name: '', text: prompt }], variables: [], steps: [], roles: [] }, values))}>
@@ -184,7 +212,7 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
   const copyAll = (
     <button className="btn main" onClick={() => copy('all', text)}>
       {copied === 'all' ? <Check size={20} /> : <Copy size={20} />}
-      <span>{copied === 'all' ? 'คัดลอกแล้ว' : isSkill ? 'คัดลอก skill' : item.type === 'prompt' ? 'คัดลอก prompt' : 'คัดลอกทั้งชุด'}{blanks.length > 0 && <small> ยังว่าง {blanks.length} ช่อง</small>}</span>
+      <span>{copied === 'all' ? 'คัดลอกแล้ว' : isSkill ? 'คัดลอก skill' : isJson ? 'คัดลอก JSON' : item.type === 'prompt' ? 'คัดลอก prompt' : 'คัดลอกทั้งชุด'}{blanks.length > 0 && <small> ยังว่าง {blanks.length} ช่อง</small>}</span>
     </button>
   );
   const platforms = PLATFORMS.filter(p => item.platforms.includes(p.id));
@@ -215,6 +243,10 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
         </div>
       )}
 
+      {flow && <section aria-label="ไฟล์นี้ทำอะไร"><h2>ไฟล์นี้ทำอะไร</h2><FlowView flow={flow} /></section>}
+      {files.length > 0 && <section aria-label="ไฟล์ใน skill นี้"><h2>ไฟล์ประกอบ</h2><Files files={files} /></section>}
+      {(isSkill || isJson) && <Risks risks={risks} />}
+
       <div className={`composer ${fields.length ? '' : 'wide'}`}>
         {fields.length > 0 && (
           <div className="fields">
@@ -232,21 +264,23 @@ function Use({ item, content, sample }: { item: Item; content: Content; sample: 
         <div className="result">
           {sample ? (
             <div className="switch" role="group" aria-label="สิ่งที่แสดง">
-              <button aria-pressed={view === 'text'} onClick={() => setView('text')}>{isSkill ? 'ไฟล์ SKILL.md' : 'คำสั่งที่จะคัดลอก'}</button>
+              <button aria-pressed={view === 'text'} onClick={() => setView('text')}>{isSkill ? 'ไฟล์ SKILL.md' : isJson ? 'ข้อความ JSON' : 'คำสั่งที่จะคัดลอก'}</button>
               <button aria-pressed={view === 'sample'} onClick={() => setView('sample')}>ตัวอย่างผลลัพธ์</button>
             </div>
-          ) : <h2>{isSkill ? 'ไฟล์ SKILL.md' : 'คำสั่งที่จะคัดลอก'}</h2>}
+          ) : <h2>{isSkill ? 'ไฟล์ SKILL.md' : isJson ? 'ข้อความ JSON' : 'คำสั่งที่จะคัดลอก'}</h2>}
           <div className="go">
             {copyAll}
-            {item.type !== 'prompt' && getClient().canDownload && (
-              <button className="btn" onClick={() => { download(isSkill ? 'SKILL.md' : `${item.type}-${item.id}.md`, text); hub.count(item); }}><Download size={18} />ดาวน์โหลด .md</button>
+            {item.type !== 'prompt' && (
+              <button className="btn" disabled={packing} onClick={save}><Download size={18} />ดาวน์โหลด {isSkill ? '.zip' : isJson ? '.json' : '.md'}</button>
             )}
           </div>
-          {view === 'text' ? <pre tabIndex={0}><Marked text={text} blanks={blanks} /></pre>
+          {view === 'text' ? <pre tabIndex={0} className={isJson ? 'code' : undefined}>{isJson ? text.slice(0, SHOWN) : <Marked text={text} blanks={blanks} />}</pre>
             : <pre tabIndex={0} className="sample">{sample}</pre>}
+          {isJson && view === 'text' && text.length > SHOWN && <p className="note">แสดงเฉพาะส่วนต้นของไฟล์ ปุ่มคัดลอกและดาวน์โหลดได้ทั้งไฟล์</p>}
           {blanks.length > 0 && <p className="note">เหลือช่องสีเหลือง {blanks.length} ช่อง เติมที่นี่หรือไปเติมใน AI ก็ได้</p>}
           {isSkill
-            ? <p className="note">วิธีติดตั้ง: บันทึกเป็นไฟล์ SKILL.md ในโฟลเดอร์{skillName && ` ${skillName}`} แล้วเพิ่มในหน้า Skills ของเครื่องมือ AI ที่รองรับ หรือวางเนื้อหาในแชตเพื่อใช้ครั้งเดียว</p>
+            ? <p className="note">วิธีติดตั้ง: ดาวน์โหลด .zip แล้วเพิ่มในหน้า Skills ของเครื่องมือ AI ที่รองรับ{files.length ? ' ปุ่มคัดลอกได้เฉพาะข้อความใน SKILL.md ไม่รวมไฟล์ประกอบ' : ' หรือวางเนื้อหาในแชตเพื่อใช้ครั้งเดียว'}</p>
+            : isJson ? <p className="note">{flow?.app === 'n8n' ? 'วิธีใช้: เปิด workflow ใหม่ใน n8n กดเมนู ⋯ มุมขวาบน เลือก Import from File หรือวางข้อความลงบนพื้นที่ว่างได้เลย แล้วเชื่อมบัญชีของคุณในแต่ละขั้นตอน' : 'วิธีใช้: นำเข้าไฟล์นี้ในโปรแกรมที่ใช้สร้าง แล้วเชื่อมบัญชีของคุณเอง'} ลองกับข้อมูลทดสอบก่อนเปิดใช้งานจริง</p>
             : platforms.length > 0 && (
               <div className="open">
                 <span>คัดลอกแล้วเปิด</span>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Insights as Data } from '../shared/types';
 import { call } from './client';
 import { useHub } from './hub';
+import { held } from './Approval';
 import { Avatar } from './Avatar';
 import { Card, Grid, Rail } from './Rail';
 
@@ -18,10 +19,12 @@ export function Mine() {
   const me = catalog.me;
   const mine = catalog.items.filter(i => i.ownerId === me.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const favorites = catalog.favorites.map(id => byId.get(id)).filter(i => !!i);
+  const waiting = catalog.items.filter(i => held(i) && i.approval === 'waiting').length;
   return (
     <div className="page">
       <h1>พื้นที่ของฉัน</h1>
       <div className="whoami"><Avatar src={me.avatar} /><p><b>{me.name}</b><small>เข้าสู่ระบบอยู่</small></p><button className="btn small" onClick={signOut}>ออกจากระบบ</button></div>
+      {me.role === 'admin' && <p className="to-approve"><a className={`btn ${waiting ? 'main' : ''}`} href="#approvals">รายการรออนุมัติ ({waiting})</a></p>}
       {favorites.length > 0 ? <Rail title={`รายการโปรด (${favorites.length})`}>{favorites.map(i => <Card key={i.id} item={i} />)}</Rail>
         : <p className="note">ยังไม่มีรายการโปรด กดรูปหัวใจบนรายการที่ใช้บ่อย</p>}
       {catalog.collections.map(c => {

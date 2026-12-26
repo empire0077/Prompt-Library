@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, categoryOf } from '../shared/categories';
 import { fromHash, itemIn, queryIn, searchPage, toHash } from '../shared/route';
 import type { Catalog, Item, ItemType } from '../shared/types';
+import { Approvals, held } from './Approval';
 import Browse from './Browse';
 import { Avatar } from './Avatar';
 import { call, forgetFilled, getClient, keep, remember } from './client';
@@ -17,13 +18,14 @@ import Workforce from './Workforce';
 
 const SKILLS: ItemType[] = ['skill'];
 /** Assistants, workflows and teams are kept among the prompts, each under its own tab. */
+const JSONS: ItemType[] = ['json'];
 const PROMPTS: ItemType[] = ['prompt', 'agent', 'workflow', 'team'];
 const currentHash = () => fromHash(location.hash);
 /** How many steps back in the browser's history the page behind an open item is. 0 when the item was opened by its link. */
 const stepsBack = () => Number(history.state?.steps) || 0;
 
 const TITLES: Record<string, string> = {
-  explore: 'สำรวจทั้งหมด', 'search/': 'สำรวจทั้งหมด', prompts: 'Prompts', skills: 'Skills', json: 'JSON', workforce: 'AI Workforce', mine: 'ของฉัน', insights: 'สถิติ', create: 'สร้าง', edit: 'แก้ไข',
+  explore: 'สำรวจทั้งหมด', 'search/': 'สำรวจทั้งหมด', prompts: 'Prompts', skills: 'Skills', json: 'JSON', workforce: 'AI Workforce', mine: 'ของฉัน', approvals: 'รออนุมัติ', insights: 'สถิติ', create: 'สร้าง', edit: 'แก้ไข',
 };
 
 export function Logo() {
@@ -123,8 +125,8 @@ export default function App() {
     setTyped(q);
     const inPlace = queryIn(currentHash()) !== null;
     // A search from a list keeps the category and filters chosen there.
-    const fromList = ['explore', 'prompts', 'skills'].includes(page) || page.startsWith('cat-');
-    const view = fromList && { ...history.state?.view, ...(page === 'skills' && { type: 'skill' }), tag: '', limit: undefined };
+    const fromList = ['explore', 'prompts', 'skills', 'json'].includes(page) || page.startsWith('cat-');
+    const view = fromList && { ...history.state?.view, ...(page === 'skills' && { type: 'skill' }), ...(page === 'json' && { type: 'json' }), tag: '', limit: undefined };
     if (inPlace || q.trim()) show(searchPage(q.trim()), inPlace, view ? { view } : null);
   };
   /** While typing, results follow after a short pause and from the second letter on, so half a word is not a failed search. */
@@ -155,7 +157,7 @@ export default function App() {
       try { await change(); await reload(); if (done) say(done); return true; } catch (e) { say((e as Error).message); return false; }
     },
     async use(item: Item, text: string, blanks = 0) {
-      try { await navigator.clipboard.writeText(text); say(blanks ? `คัดลอกแล้ว อย่าลืมเติมอีก ${blanks} ช่องใน AI` : 'คัดลอกแล้ว วางในเครื่องมือ AI ได้เลย'); } catch {
+      try { await navigator.clipboard.writeText(text); say(item.type === 'json' ? 'คัดลอกแล้ว วางในโปรแกรมได้เลย' : blanks ? `คัดลอกแล้ว อย่าลืมเติมอีก ${blanks} ช่องใน AI` : 'คัดลอกแล้ว วางในเครื่องมือ AI ได้เลย'); } catch {
         say(matchMedia('(pointer: coarse)').matches ? 'คัดลอกไม่ได้ แตะค้างที่ข้อความเพื่อคัดลอกเอง' : 'คัดลอกไม่ได้ ลากเลือกข้อความแล้วคัดลอกเอง');
         return false;
       }
@@ -177,9 +179,10 @@ export default function App() {
   const itemId = itemIn(hash);
   const editId = /^edit-\d+$/.test(page) ? Number(page.slice(5)) : null;
   const catSlug = page.startsWith('cat-') ? page.slice(4) : '';
-  const browse = searching || ['explore', 'prompts', 'skills'].includes(page) || !!catSlug;
+  const browse = searching || ['explore', 'prompts', 'skills'].includes(page) || (page === 'json' && catalog.items.some(i => i.type === 'json')) || !!catSlug;
   // What belongs to an account, "ของฉัน" and "สร้าง", is in the menu only for people who are signed in.
   const nav = ([['home', 'หน้าแรก', House], ['prompts', 'Prompts', MessageSquareText], ['skills', 'Skills', Package], ['json', 'JSON', Braces], ['mine', 'ของฉัน', Bookmark]] as const).filter(([k]) => k !== 'mine' || catalog.me);
+  const toApprove = catalog.me?.role === 'admin' ? catalog.items.filter(i => held(i) && i.approval === 'waiting').length : 0;
   const cats = CATEGORIES.filter(c => catalog.items.some(i => i.category === c.slug));
 
   return (
@@ -191,7 +194,7 @@ export default function App() {
           <input ref={searchBox} id="top-search" type="search" aria-label="ค้นหาจากงานที่ต้องทำ" placeholder="พิมพ์งานที่ต้องทำ" value={typed} onChange={e => typeSearch(e.target.value)} autoComplete="off" />
           {typed && <button type="button" onClick={() => { search(''); searchBox.current?.focus(); }} aria-label="ล้างคำค้น"><X size={16} /></button>}
         </form>
-        <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k ? 'page' : k === 'prompts' && page === 'workforce' ? 'true' : undefined}><Icon size={19} aria-hidden="true" />{name}</a>)}</nav>
+        <nav className="main-nav" aria-label="เมนูหลัก">{nav.map(([k, name, Icon]) => <a key={k} href={`#${k}`} aria-current={page === k ? 'page' : k === 'prompts' && page === 'workforce' ? 'true' : undefined}><Icon size={19} aria-hidden="true" />{name}{k === 'mine' && toApprove > 0 && <span className="badge">{toApprove}<span className="sr"> รายการรออนุมัติ</span></span>}</a>)}</nav>
         <nav className="cat-nav" aria-labelledby="cat-nav-title"><h2 id="cat-nav-title">หมวดงาน</h2>
           {cats.map(c => { const Icon = CATEGORY_ICONS[c.slug]; return <a key={c.slug} href={`#cat-${c.slug}`} aria-current={catSlug === c.slug ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{c.name}</a>; })}
         </nav>
@@ -211,11 +214,12 @@ export default function App() {
         <button aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={18} aria-hidden="true" />มืด</button>
       </aside>
       <main id="main" tabIndex={-1}>
-        {browse ? <Browse key={searching ? 'search' : page} query={query ?? ''} setQuery={search} types={page === 'skills' ? SKILLS : page === 'prompts' ? PROMPTS : undefined}
+        {browse ? <Browse key={searching ? 'search' : page} query={query ?? ''} setQuery={search} types={page === 'skills' ? SKILLS : page === 'json' ? JSONS : page === 'prompts' ? PROMPTS : undefined}
             category={catSlug} title={catSlug ? categoryOf(catSlug).name : searching ? TITLES.explore : TITLES[page]} />
-          : page === 'json' ? <div className="page empty"><h1>JSON</h1><p>ยังไม่มีรายการ JSON ระหว่างนี้เลือกใช้จาก Prompts หรือ Skills ได้</p><div className="row"><a className="btn" href="#prompts">ดู Prompts</a><a className="btn" href="#skills">ดู Skills</a></div></div>
+          : page === 'json' ? <div className="page empty"><h1>JSON</h1><p>ที่เก็บไฟล์งานอัตโนมัติที่ส่งออกจากโปรแกรม เช่น n8n ตอนนี้ยังไม่มีรายการ</p><div className="row"><a className="btn main" href="#create">เพิ่มไฟล์ JSON</a><a className="btn" href="#prompts">ดู Prompts</a><a className="btn" href="#skills">ดู Skills</a></div></div>
           : page === 'workforce' ? <Workforce />
           : page === 'mine' ? <Mine />
+          : page === 'approvals' ? <Approvals />
           : page === 'insights' ? <Insights />
           : page === 'create' || editId ? <Editor key={page} id={editId} />
           : <Home search={q => { search(q); toResults(); }} />}
@@ -247,7 +251,7 @@ function SignIn({ why, onClose, onSignIn, demo }: { why: string; onClose(): void
   );
 }
 
-function Confirm({ title, note, yes, answer }: Question & { answer(yes: boolean): void }) {
+function Confirm({ title, note, yes, no = 'เก็บไว้', answer }: Question & { answer(yes: boolean): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -259,7 +263,7 @@ function Confirm({ title, note, yes, answer }: Question & { answer(yes: boolean)
       <h2 id="confirm-title">{title}</h2>
       {note && <p id="confirm-note">{note}</p>}
       {/* The second half of a double click must not count as the answer. */}
-      <div className="row"><button className="btn" onClick={() => answer(false)}>เก็บไว้</button><button className="btn danger" onClick={e => { if (e.detail < 2) answer(true); }}>{yes}</button></div>
+      <div className="row"><button className="btn" onClick={() => answer(false)}>{no}</button><button className="btn danger" onClick={e => { if (e.detail < 2) answer(true); }}>{yes}</button></div>
     </dialog>
   );
 }

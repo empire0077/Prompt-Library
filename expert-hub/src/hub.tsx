@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Catalog, Item } from '../shared/types';
 
-export interface Question { title: string; note?: string; yes: string }
+export interface Question { title: string; note?: string; yes: string; no?: string }
 
 export interface Hub {
   catalog: Catalog;

@@ -47,6 +47,95 @@ for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', databas
       return { status: res.status, body: res.body as any };
     };
 
+    test('JSON is stored as it was written, and only when it can be parsed', async () => {
+      const s = await setup(); const call = as(s);
+      const text = `{\n  "name": "งาน", "n": ${'9'.repeat(200_000)}\n}`; // longer than a prompt may be
+      const { status, body } = await call(s.users.ann, 'POST', 'items', input({ type: 'json' }, text));
+      assert.equal(status, 200, body.error);
+      assert.equal((await call(null, 'GET', `items/${body.id}`)).body.content.blocks[0].text, text);
+      assert.equal((await call(s.users.ann, 'POST', 'items', input({ type: 'json' }, '{"a":'))).status, 400);
+      assert.equal((await call(s.users.ann, 'POST', 'items', input({ type: 'json' }, 'x'.repeat(1_000_001)))).status, 400);
+    });
+
+    test('files stay with a skill through edits and restores', async () => {
+      const s = await setup(); const call = as(s);
+      const b64 = (t: string) => Buffer.from(t).toString('base64');
+      const make = (files: unknown[], over = {}) => { const i = input({ type: 'skill', ...over }, '# x'); return { ...i, content: { ...i.content, files } }; };
+      const { body: { id } } = await call(s.users.ann, 'POST', 'items', make([{ path: 'a.md', data: b64('หนึ่ง') }, { path: 'run.py', data: b64('import os\nos.system("ls")'), script: false, risks: [] }]));
+      const first = (await call(s.users.ann, 'GET', `items/${id}`)).body;
+      assert.deepEqual(first.content.files.map((f: any) => [f.path, f.script, 'data' in f]), [['a.md', false, false], ['run.py', true, false]]);
+      assert.ok(first.risks.some((r: any) => r.where.startsWith('run.py')), 'the server decides what is risky, not the sender');
+      assert.equal(Buffer.from((await call(s.users.ann, 'GET', `items/${id}/files`)).body[0].data, 'base64').toString(), 'หนึ่ง');
+
+      assert.equal((await call(s.users.ann, 'PUT', `items/${id}`, make(first.content.files, { title: 'ใหม่' }))).status, 200);
+      assert.equal((await call(s.users.ann, 'GET', `items/${id}`)).body.item.version, 1, 'the same files are not a new version');
+      await call(s.users.ann, 'PUT', `items/${id}`, make([first.content.files[1]]));
+      assert.equal((await call(s.users.ann, 'GET', `items/${id}/files`)).body.length, 1);
+      assert.equal((await call(s.users.ann, 'POST', `items/${id}/restore`, { version: 1 })).status, 200);
+      assert.equal((await call(s.users.ann, 'GET', `items/${id}/files`)).body.length, 2);
+
+      const other = await call(s.users.bob, 'POST', 'items', make([first.content.files[0]]));
+      assert.equal(other.status, 400, 'a file of another item cannot be claimed by its hash');
+      for (const path of ['../x', 'SKILL.md', '/x']) assert.equal((await call(s.users.bob, 'POST', 'items', make([{ path, data: 'eA==' }]))).status, 400, path);
+      assert.equal((await call(s.users.bob, 'POST', 'items', make([{ path: 'x', data: '***' }]))).status, 400);
+      assert.equal((await call(s.users.bob, 'POST', 'items', make([{ path: 'x', data: b64('x'.repeat(2_000_001)) }]))).status, 400);
+      const { body: hidden } = await call(s.users.ann, 'POST', 'items', make([{ path: 'a.md', data: 'eA==' }], { visibility: 'private' }));
+      assert.equal((await call(s.users.bob, 'GET', `items/${hidden.id}/files`)).status, 404);
+    });
+
+    test('what the check points out waits for an admin, and again after every change', async () => {
+      const s = await setup(); const call = as(s); const { ann, bob, admin } = s.users;
+      const skill = (text: string, over = {}) => input({ type: 'skill', ...over }, text);
+      const sees = async (who: User | null, id: number) => [(await call(who, 'GET', `items/${id}`)).status, (await call(who, 'GET', 'catalog')).body.items.some((i: any) => i.id === id)];
+      const HID = [404, false], SEEN = [200, true];
+      const clean = (await call(ann, 'POST', 'items', skill('# ดี'))).body;
+      assert.equal(clean.approval, 'ok');
+      assert.deepEqual(await sees(null, clean.id), SEEN);
+
+      const { id, approval } = (await call(ann, 'POST', 'items', skill('rm -rf /'))).body;
+      assert.equal(approval, 'waiting');
+      for (const who of [null, bob]) assert.deepEqual(await sees(who, id), HID);
+      for (const who of [ann, admin]) assert.deepEqual(await sees(who, id), SEEN);
+      for (const [m, p] of [['GET', `items/${id}/files`], ['GET', `items/${id}/versions/1`], ['POST', `items/${id}/comments`], ['POST', `items/${id}/favorite`]]) assert.equal((await call(bob, m, p, { text: 'x', on: true })).status, 404, p);
+
+      for (const who of [ann, bob]) {
+        assert.equal((await call(who, 'GET', 'approvals')).status, 403);
+        assert.equal((await call(who, 'POST', `items/${id}/approval`, { approve: true, version: 1 })).status, 403);
+      }
+      const queue = (await call(admin, 'GET', 'approvals')).body;
+      assert.deepEqual([queue.length, queue[0].item.id, queue[0].risks[0].strong], [1, id, true]);
+      assert.equal((await call(admin, 'POST', `items/${id}/approval`, { approve: false, version: 1 })).status, 400, 'a reason is needed');
+      await call(admin, 'POST', `items/${id}/approval`, { approve: false, note: 'ลบไฟล์', version: 1 });
+      assert.equal((await call(ann, 'GET', `items/${id}`)).body.item.approvalNote, 'ลบไฟล์');
+      assert.equal((await call(ann, 'PUT', `items/${id}`, skill('rm -rf /', { title: 'ชื่อใหม่' }))).body.approval, 'declined', 'a new title is no new chance');
+      assert.equal((await call(admin, 'GET', 'approvals')).body.length, 0);
+
+      assert.equal((await call(ann, 'PUT', `items/${id}`, skill('rm -rf ./tmp'))).body.approval, 'waiting');
+      assert.equal((await call(ann, 'GET', `items/${id}`)).body.item.approvalNote, '');
+      assert.equal((await call(admin, 'POST', `items/${id}/approval`, { approve: true, version: 1 })).status, 409, 'only the version that was read');
+      assert.equal((await call(admin, 'POST', `items/${id}/approval`, { approve: true, version: 2 })).status, 200);
+      assert.deepEqual(await sees(null, id), SEEN);
+      assert.equal((await call(null, 'GET', `items/${id}/versions/1`)).status, 403, 'the declined version stays closed');
+      assert.equal((await call(ann, 'GET', `items/${id}/versions/1`)).status, 200);
+
+      assert.equal((await call(ann, 'PUT', `items/${id}`, skill('rm -rf ./tmp', { title: 'อีกชื่อ' }))).body.approval, 'ok', 'the approved text is still approved');
+      assert.equal((await call(ann, 'PUT', `items/${id}`, skill('rm -rf ./tmp ~/'))).body.approval, 'waiting');
+      assert.deepEqual(await sees(null, id), HID);
+      await call(ann, 'POST', `items/${id}/restore`, { version: 2 });
+      assert.deepEqual(await sees(null, id), HID);
+
+      const turned = (await call(ann, 'POST', 'items', input({}, 'rm -rf /'))).body;
+      assert.equal(turned.approval, 'ok', 'a prompt runs nothing');
+      const { status, body } = await call(ann, 'PUT', `items/${turned.id}`, skill('rm -rf /'));
+      assert.ok(status !== 200 || body.approval === 'waiting', 'a prompt cannot become an unchecked skill');
+
+      const own = (await call(admin, 'POST', 'items', skill('rm -rf /'))).body;
+      assert.equal(own.approval, 'ok');
+      const secret = (await call(ann, 'POST', 'items', skill('rm -rf /', { visibility: 'private' }))).body;
+      assert.equal((await call(admin, 'GET', 'approvals')).body.some((w: any) => w.item.id === secret.id), false, 'private items do not wait');
+      assert.equal((await call(ann, 'PUT', `items/${secret.id}`, skill('rm -rf /'))).body.approval, 'waiting');
+    });
+
     test('guests can read and use, but not write', async () => {
       const s = await setup(); const call = as(s);
       const { id } = (await call(s.users.ann, 'POST', 'items', input())).body;
@@ -172,7 +261,7 @@ for (const [name, setup] of [['memory', memory], ...(url ? [['postgres', databas
       const send = (user: User | null, method: string, path: string, body?: unknown) => handleApi(store, user, { method, path, body });
       const made = await send(users.ann, 'POST', 'items', input());
       const id = (made.body as { id: number }).id;
-      for (const type of ['prompt', 'skill', 'agent', 'workflow', 'team']) assert.equal((await send(null, 'POST', 'items', input({ type }))).status, 401);
+      for (const type of ['prompt', 'skill', 'agent', 'workflow', 'team', 'json']) assert.equal((await send(null, 'POST', 'items', input({ type }))).status, 401);
       assert.equal((await send(null, 'PUT', `items/${id}`, input())).status, 401);
       assert.equal((await store.listItems(users.admin)).length, 1);
     });

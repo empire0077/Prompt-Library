@@ -1,14 +1,18 @@
-import type { Collection, Comment, Content, EventType, Insights, Item, ItemDetail, ItemInput, User } from './types';
+import type { Approval, Collection, Comment, Content, EventType, FileData, Insights, Item, ItemDetail, ItemInput, User } from './types';
 
 /** Storage only. Who may do what is decided in api.ts, once, for every store. */
 export interface Store {
-  /** Public items, plus the viewer's own private ones. Admins see everything. */
+  /** Public items that need no approval or have it, plus all of the viewer's own. Admins see everything. */
   listItems(viewer: User | null): Promise<Item[]>;
-  getItem(id: number): Promise<ItemDetail | null>;
+  getItem(id: number): Promise<Omit<ItemDetail, 'risks'> | null>;
   getVersion(id: number, version: number): Promise<Content | null>;
-  createItem(by: User, input: ItemInput): Promise<number>;
+  /** Files are the ones the item does not hold yet. They stay as long as the item, for its older versions. */
+  createItem(by: User, input: ItemInput, approval: Approval, files?: FileData[]): Promise<number>;
   /** Adds a version when the content changed; otherwise only the details are updated. */
-  updateItem(id: number, by: User, input: ItemInput): Promise<void>;
+  updateItem(id: number, by: User, input: ItemInput, approval: Approval, files?: FileData[]): Promise<void>;
+  /** Decides about one version. False when the item has changed since. */
+  setApproval(id: number, version: number, approval: Approval, note: string): Promise<boolean>;
+  getFiles(id: number, hashes: string[]): Promise<FileData[]>;
   archiveItem(id: number): Promise<void>;
   setVerified(id: number, on: boolean): Promise<void>;
 

@@ -3,7 +3,7 @@ import { qualityOf } from '../shared/quality';
 import { shapeOf } from '../shared/content';
 import { lastDays, type Seed } from '../shared/memoryStore';
 import type { Store } from '../shared/store';
-import type { Collection, Content, EventType, Insights, Item, ItemInput, User } from '../shared/types';
+import type { Approval, Collection, Content, EventType, FileData, Insights, Item, ItemInput, User } from '../shared/types';
 
 type Sql = postgres.Sql;
 
@@ -22,7 +22,7 @@ const iso = (d: Date | string) => new Date(d).toISOString();
 const toItem = (r: any): Item => ({
   id: Number(r.id), type: r.type, title: r.title, summary: r.summary, category: r.category,
   platforms: r.platforms, tags: r.tags, visibility: r.visibility, verified: r.verified,
-  ownerId: Number(r.owner_id), ownerName: r.owner_name, version: r.version,
+  ownerId: Number(r.owner_id), ownerName: r.owner_name, version: r.version, approval: r.approval, approvalNote: r.approval_note,
   quality: r.quality ?? 0, shape: r.shape ?? [], hasSample: r.has_sample,
   uses: r.uses, favorites: r.favorites, ratingAvg: Number(r.rating_avg), ratingCount: r.rating_count,
   createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
@@ -70,7 +70,7 @@ export class PgStore implements Store {
   private toUser = (r: any): User => ({ id: Number(r.id), email: r.email, name: r.name, avatar: r.avatar, role: r.role });
 
   private columns = () => this.sql`
-    i.id, i.type, i.title, i.summary, i.category, i.platforms, i.tags, i.visibility, i.verified, i.owner_id, i.version,
+    i.id, i.type, i.title, i.summary, i.category, i.platforms, i.tags, i.visibility, i.verified, i.owner_id, i.version, i.approval, i.approval_note,
     i.quality, i.shape, i.uses, i.favorites, i.rating_avg, i.rating_count, i.created_at, i.updated_at,
     i.sample <> '' as has_sample, u.name as owner_name`;
 
@@ -78,7 +78,7 @@ export class PgStore implements Store {
     const read = () => this.sql`
       select ${this.columns()} from expert_hub.items i join expert_hub.users u on u.id = i.owner_id
       where i.archived_at is null
-        and (i.visibility = 'public' or ${viewer?.role === 'admin'} or i.owner_id = ${viewer?.id ?? null})
+        and ((i.visibility = 'public' and i.approval = 'ok') or ${viewer?.role === 'admin'} or i.owner_id = ${viewer?.id ?? null})
       order by i.id`;
     let rows = await read();
     if (rows.some(r => r.quality === null)) {
@@ -133,23 +133,36 @@ export class PgStore implements Store {
     return (row?.content as Content) ?? null;
   }
 
-  async createItem(by: User, input: ItemInput) {
+  private async keepFiles(tx: postgres.TransactionSql, itemId: number, files: FileData[]) {
+    for (const f of files) {
+      await tx`insert into expert_hub.files (item_id, hash, data) values (${itemId}, ${f.hash}, ${Buffer.from(f.data, 'base64')}) on conflict do nothing`;
+    }
+  }
+  async getFiles(id: number, hashes: string[]) {
+    if (!hashes.length) return []; // the table is not needed for items without files
+    const rows = await this.sql`select hash, data from expert_hub.files where item_id = ${id} and hash = any(${hashes})`;
+    return rows.map(r => ({ hash: r.hash as string, data: (r.data as Buffer).toString('base64') }));
+  }
+
+  async createItem(by: User, input: ItemInput, approval: Approval, files: FileData[] = []) {
     return this.sql.begin(async tx => {
       const [row] = await tx`
-        insert into expert_hub.items (type, title, summary, category, platforms, tags, visibility, sample, owner_id, quality, shape)
+        insert into expert_hub.items (type, title, summary, category, platforms, tags, visibility, sample, owner_id, approval, quality, shape)
         values (${input.type}, ${input.title}, ${input.summary}, ${input.category}, ${input.platforms}, ${input.tags},
-          ${input.visibility}, ${input.sample}, ${by.id}, ${qualityOf(input.type, input.content, input.sample)},
+          ${input.visibility}, ${input.sample}, ${by.id}, ${approval}, ${qualityOf(input.type, input.content, input.sample)},
           ${tx.json(shapeOf(input.type, input.content))})
         returning id`;
       await tx`
         insert into expert_hub.item_versions (item_id, version, content, note, created_by)
         values (${row.id}, 1, ${tx.json(input.content as any)}, ${input.note || 'เวอร์ชันแรก'}, ${by.id})`;
+      await this.keepFiles(tx, Number(row.id), files);
       return Number(row.id);
     });
   }
 
-  async updateItem(id: number, by: User, input: ItemInput) {
+  async updateItem(id: number, by: User, input: ItemInput, approval: Approval, files: FileData[] = []) {
     await this.sql.begin(async tx => {
+      await this.keepFiles(tx, id, files);
       // The lock keeps two people saving at once from claiming the same version number.
       const [row] = await tx`select version, type from expert_hub.items where id = ${id} for update`;
       const added = await tx`
@@ -166,9 +179,16 @@ export class PgStore implements Store {
           quality = ${qualityOf(row.type, input.content, input.sample)}, shape = ${tx.json(shapeOf(row.type, input.content))},
           version = ${changed ? row.version + 1 : row.version},
           verified = verified and ${!changed || by.role === 'admin'},
+          approval = ${approval}, approval_note = case when ${approval === 'declined'} then approval_note else '' end,
           updated_at = now()
         where id = ${id}`;
     });
+  }
+
+  async setApproval(id: number, version: number, approval: Approval, note: string) {
+    const done = await this.sql`
+      update expert_hub.items set approval = ${approval}, approval_note = ${note} where id = ${id} and version = ${version} returning id`;
+    return done.length > 0;
   }
 
   async archiveItem(id: number) { await this.sql`update expert_hub.items set archived_at = now() where id = ${id}`; }
@@ -244,7 +264,7 @@ export class PgStore implements Store {
       this.sql`select to_char(created_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as day, count(*)::int as uses
         from expert_hub.events where type = 'use' and created_at > now() - interval '31 days' group by 1`,
       this.sql`select id, uses from expert_hub.items
-        where archived_at is null and visibility = 'public' and uses > 0 order by uses desc, id limit 10`,
+        where archived_at is null and visibility = 'public' and approval = 'ok' and uses > 0 order by uses desc, id limit 10`,
       this.sql`select i.id, i.uses,
           (select count(*)::int from expert_hub.events e where e.item_id = i.id and e.type = 'view') as views
         from expert_hub.items i where i.owner_id = ${viewer.id} and i.archived_at is null order by i.id`,

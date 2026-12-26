@@ -1,7 +1,7 @@
 import { shapeOf } from './content';
 import { qualityOf } from './quality';
 import type { Store } from './store';
-import type { Collection, Comment, Content, EventType, Insights, Item, ItemDetail, ItemInput, Review, User, VersionInfo } from './types';
+import type { Approval, Collection, Comment, Content, EventType, FileData, Insights, Item, ItemDetail, ItemInput, Review, User, VersionInfo } from './types';
 
 interface Row {
   item: Item;
@@ -16,9 +16,11 @@ export interface MemoryState {
   reviews: (Review & { itemId: number })[];
   comments: (Comment & { itemId: number })[];
   collections: (Collection & { userId: number })[];
+  /** Missing in what a browser kept before items could have files. */
+  files?: (FileData & { itemId: number })[];
   events: { type: EventType; userId: number | null; itemId: number | null; query: string | null; at: string }[];
 }
-export type Seed = ItemInput & { id: number; uses?: number; favorites?: number; verified?: boolean; ownerName?: string; createdAt?: string };
+export type Seed = ItemInput & { id: number; uses?: number; favorites?: number; verified?: boolean; ownerName?: string; approval?: Approval; createdAt?: string };
 
 const today = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 export const lastDays = (n: number, now = new Date()) =>
@@ -26,7 +28,9 @@ export const lastDays = (n: number, now = new Date()) =>
 
 /** Keeps everything in memory. For the demo page, local development and tests. */
 export class MemoryStore implements Store {
-  constructor(readonly state: MemoryState, private onChange: () => void = () => {}) {}
+  constructor(readonly state: MemoryState, private onChange: () => void = () => {}) {
+    for (const { item } of state.rows) { item.approval ??= 'ok'; item.approvalNote ??= ''; } // kept in a browser before approval existed
+  }
 
   static fromSeeds(seeds: Seed[], onChange?: () => void): MemoryStore {
     const state: MemoryState = { nextId: 1_000_000, rows: [], favorites: [], reviews: [], comments: [], collections: [], events: [] };
@@ -52,7 +56,7 @@ export class MemoryStore implements Store {
       item: {
         id, type: details.type, title: details.title, summary: details.summary, category: details.category,
         platforms: details.platforms, tags: details.tags, visibility: details.visibility,
-        verified: false, ownerId: by.id, ownerName: by.name, version: 1,
+        verified: false, ownerId: by.id, ownerName: by.name, version: 1, approval: 'ok', approvalNote: '',
         quality: qualityOf(input.type, content, sample), shape: shapeOf(input.type, content), hasSample: !!sample,
         uses: 0, favorites: 0, ratingAvg: 0, ratingCount: 0, createdAt: at, updatedAt: at,
       },
@@ -61,11 +65,11 @@ export class MemoryStore implements Store {
 
   async listItems(viewer: User | null) {
     return this.state.rows
-      .filter(r => !r.archived && (r.item.visibility === 'public' || viewer?.role === 'admin' || viewer?.id === r.item.ownerId))
+      .filter(r => !r.archived && ((r.item.visibility === 'public' && r.item.approval === 'ok') || viewer?.role === 'admin' || viewer?.id === r.item.ownerId))
       .map(r => ({ ...r.item }));
   }
 
-  async getItem(id: number): Promise<ItemDetail | null> {
+  async getItem(id: number): Promise<Omit<ItemDetail, 'risks'> | null> {
     const r = this.row(id);
     if (!r) return null;
     const newest = <T extends { at: string }>(xs: T[]) => [...xs].sort((a, b) => b.at.localeCompare(a.at));
@@ -81,16 +85,35 @@ export class MemoryStore implements Store {
     return structuredClone(this.row(id)?.versions.find(v => v.version === version)?.content ?? null);
   }
 
-  async createItem(by: User, input: ItemInput) {
+  /** Adds an item with a number of its own, unless it was there before. */
+  addOnce(seed: Seed, files: FileData[] = []) {
+    if (this.state.rows.some(r => r.item.id === seed.id)) return;
+    this.insert(seed.id, { id: 0, name: seed.ownerName ?? 'Prompt Hub' }, seed, seed.createdAt);
+    if (seed.approval) this.row(seed.id)!.item.approval = seed.approval;
+    this.keepFiles(seed.id, files);
+  }
+
+  private keepFiles(itemId: number, files: FileData[]) {
+    const kept = (this.state.files ??= []);
+    for (const { hash, data } of files) if (!kept.some(f => f.itemId === itemId && f.hash === hash)) kept.push({ itemId, hash, data });
+  }
+  async getFiles(id: number, hashes: string[]) {
+    return (this.state.files ?? []).filter(f => f.itemId === id && hashes.includes(f.hash)).map(({ hash, data }) => ({ hash, data }));
+  }
+
+  async createItem(by: User, input: ItemInput, approval: Approval, files: FileData[] = []) {
     const id = this.id();
+    this.keepFiles(id, files);
     this.insert(id, by, structuredClone(input));
+    this.row(id)!.item.approval = approval;
     this.onChange();
     return id;
   }
 
-  async updateItem(id: number, by: User, input: ItemInput) {
+  async updateItem(id: number, by: User, input: ItemInput, approval: Approval, files: FileData[] = []) {
     const r = this.row(id);
     if (!r) return;
+    this.keepFiles(id, files);
     const { content, sample, note, title, summary, category, platforms, tags, visibility } = structuredClone(input);
     const at = new Date().toISOString();
     if (JSON.stringify(content) !== JSON.stringify(r.versions[r.versions.length - 1].content)) {
@@ -99,11 +122,21 @@ export class MemoryStore implements Store {
       if (by.role !== 'admin') r.item.verified = false;
     }
     r.sample = sample;
+    if (approval !== 'declined') r.item.approvalNote = '';
+    r.item.approval = approval;
     Object.assign(r.item, {
       title, summary, category, platforms, tags, visibility, updatedAt: at, hasSample: !!sample,
       quality: qualityOf(r.item.type, content, sample), shape: shapeOf(r.item.type, content),
     });
     this.onChange();
+  }
+
+  async setApproval(id: number, version: number, approval: Approval, note: string) {
+    const r = this.row(id);
+    if (r?.item.version !== version) return false;
+    Object.assign(r.item, { approval, approvalNote: note });
+    this.onChange();
+    return true;
   }
 
   async archiveItem(id: number) {
@@ -193,7 +226,7 @@ export class MemoryStore implements Store {
     }
     return {
       days: lastDays(30).map(day => ({ day, uses: uses.filter(e => today(new Date(e.at)) === day).length })),
-      top: live.filter(r => r.item.visibility === 'public' && r.item.uses > 0)
+      top: live.filter(r => r.item.visibility === 'public' && r.item.approval === 'ok' && r.item.uses > 0)
         .sort((a, b) => b.item.uses - a.item.uses).slice(0, 10).map(r => ({ id: r.item.id, uses: r.item.uses })),
       mine: live.filter(r => r.item.ownerId === viewer.id).map(r => ({
         id: r.item.id, uses: r.item.uses, views: events.filter(e => e.type === 'view' && e.itemId === r.item.id).length,

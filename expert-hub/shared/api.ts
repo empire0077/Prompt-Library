@@ -1,8 +1,11 @@
 import { CATEGORIES, PLATFORMS } from './categories';
 import { tagProblem, unnamed } from './content';
+import { fromBase64, hashOf, isScript, MAX_FILES, MAX_FILES_BYTES, MAX_JSON_TEXT, safePath, tooMuch } from './files';
+import { readJson } from './flow';
+import { risksIn, risksInFile } from './risks';
 import type { Store } from './store';
 import { ITEM_TYPES } from './types';
-import type { Content, Item, ItemInput, PublicUser, User } from './types';
+import type { Approval, Content, FileData, Item, ItemInput, PublicUser, Risk, SkillFile, User } from './types';
 
 export interface ApiRequest { method: string; path: string; body?: unknown }
 export interface ApiResponse { status: number; body: unknown }
@@ -26,7 +29,7 @@ const strings = (v: unknown, max: number): string[] =>
 export function readInput(raw: any): ItemInput {
   const c = raw?.content ?? {};
   const all: Content = {
-    blocks: list(c.blocks, 20).map(b => ({ name: text(b.name, 80), text: long(b.text) })).filter(b => b.text.trim()),
+    blocks: list(c.blocks, 20).map(b => ({ name: text(b.name, 80), text: long(b.text, raw?.type === 'json' ? MAX_JSON_TEXT : undefined) })).filter(b => b.text.trim()),
     variables: list(c.variables, 60).map(v => ({
       name: text(v.name, 61), label: text(v.label, 120), help: text(v.help, 400),
       placeholder: text(v.placeholder, 600), value: text(v.value, 2000),
@@ -60,13 +63,67 @@ export function readInput(raw: any): ItemInput {
   if (!CATEGORIES.some(x => x.slug === input.category)) throw new Refusal(400, 'เลือกหมวดหมู่ก่อนบันทึก');
   if (input.type === 'workflow' && !content.steps.length) throw new Refusal(400, 'เพิ่มขั้นตอนอย่างน้อย 1 ขั้น');
   if (input.type === 'team' && !content.roles.length) throw new Refusal(400, 'เพิ่มบทบาทอย่างน้อย 1 บทบาท');
-  if (['prompt', 'skill', 'agent'].includes(input.type) && !content.blocks.length) throw new Refusal(400, 'ใส่เนื้อหาก่อนบันทึก');
+  if (['prompt', 'skill', 'agent', 'json'].includes(input.type) && !content.blocks.length) throw new Refusal(400, 'ใส่เนื้อหาก่อนบันทึก');
+  if (input.type === 'json') {
+    const read = readJson(content.blocks.map(b => b.text).join('\n'));
+    if ('problem' in read) throw new Refusal(400, read.problem);
+  }
   return input;
+}
+
+/** The files of a skill: new ones arrive with their bytes, and saved ones are named by their hash. */
+async function readFiles(raw: any, type: string, saved: SkillFile[] = []): Promise<{ files: SkillFile[]; added: FileData[] }> {
+  const given: any[] = type === 'skill' && Array.isArray(raw?.content?.files) ? raw.content.files : [];
+  if (given.length > MAX_FILES) throw new Refusal(400, `แนบได้ไม่เกิน ${MAX_FILES} ไฟล์`);
+  const files: SkillFile[] = [];
+  const added: FileData[] = [];
+  for (const f of given) {
+    const path = typeof f?.path === 'string' ? f.path.normalize('NFC') : '';
+    if (!safePath(path) || files.some(x => x.path.toLowerCase() === path.toLowerCase())) throw new Refusal(400, `ใช้ชื่อไฟล์ "${path.slice(0, 60)}" ไม่ได้ หรือมีชื่อซ้ำกัน`);
+    if (typeof f.data === 'string') {
+      if (f.data.length > MAX_FILES_BYTES * 1.4) throw new Refusal(400, `ไฟล์ "${path.slice(0, 60)}" ใหญ่เกินไป`);
+      let data: Uint8Array;
+      try { data = fromBase64(f.data); } catch { throw new Refusal(400, `อ่านไฟล์ "${path.slice(0, 60)}" ไม่ได้`); }
+      const hash = await hashOf(data);
+      files.push({ path, size: data.length, hash, script: isScript(path, data), ...some(risksInFile(path, data)) });
+      added.push({ hash, data: f.data });
+    } else {
+      const had = saved.find(x => x.hash === f.hash && x.path === path);
+      if (!had) throw new Refusal(400, `ไม่พบไฟล์ "${path.slice(0, 60)}" แนบไฟล์ใหม่อีกครั้ง`);
+      files.push({ path, size: had.size, hash: had.hash, script: had.script, ...some(had.risks ?? []) });
+    }
+  }
+  const problem = tooMuch(files);
+  if (problem) throw new Refusal(400, problem);
+  return { files, added };
+}
+const some = (risks: Risk[]) => (risks.length ? { risks } : {});
+/** Items without files keep the content they always had, so saving one unchanged adds no version. */
+const withFiles = (input: ItemInput, files: SkillFile[]): ItemInput => (files.length ? { ...input, content: { ...input.content, files } } : input);
+
+/** The same content, whatever order the database keeps its keys in. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = (o: object) => Object.keys(o).filter(k => (o as any)[k] !== undefined);
+  const mine = keys(a);
+  return mine.length === keys(b).length && mine.every(k => same((a as any)[k], (b as any)[k]));
+}
+/**
+ * Whether an item may be seen by others once it is shared. Anything the check points out waits for an admin,
+ * and so does every later change to the content: an approval is for the text that was read, not for the item.
+ */
+function approvalOf(me: User, next: ItemInput, was?: { item: Item; content: Content }): Approval {
+  if (!risksIn(next.type, next.content).length) return 'ok';
+  if (me.role === 'admin' && (!was || was.item.ownerId === me.id)) return 'ok'; // the admin's own work
+  // Items from before there was an approval step count as approved only if they were already public.
+  if (was && was.item.type === next.type && same(was.content, next.content) && (was.item.approval !== 'ok' || was.item.visibility === 'public')) return was.item.approval;
+  return 'waiting';
 }
 
 const publicUser = ({ email: _email, ...rest }: User): PublicUser => rest;
 const canRead = (item: Item, user: User | null) =>
-  item.visibility === 'public' || (!!user && (user.role === 'admin' || user.id === item.ownerId));
+  (item.visibility === 'public' && item.approval === 'ok') || (!!user && (user.role === 'admin' || user.id === item.ownerId));
 
 /** Every request goes through here, on the server and in the demo page alike. */
 export async function handleApi(store: Store, user: User | null, req: ApiRequest): Promise<ApiResponse> {
@@ -116,20 +173,29 @@ async function route(store: Store, user: User | null, { method, path, body }: Ap
       return { me: user && publicUser(user), items, favorites, collections };
     }
 
-    case 'GET items/:n':
-      return readable(nums[0]);
+    case 'GET items/:n': {
+      const detail = await readable(nums[0]);
+      return { ...detail, risks: risksIn(detail.item.type, detail.content) };
+    }
 
     case 'POST items': {
-      const id = await store.createItem(member(), readInput(data));
-      return { id };
+      const me = member();
+      const input = readInput(data);
+      const { files, added } = await readFiles(data, input.type);
+      const next = withFiles(input, files);
+      const approval = approvalOf(me, next);
+      return { id: await store.createItem(me, next, approval, added), approval };
     }
 
     case 'PUT items/:n': {
-      const { item } = await editable(nums[0]);
+      const { item, content } = await editable(nums[0]);
       const input = readInput(data);
       if (input.type !== item.type) throw new Refusal(400, 'เปลี่ยนประเภทของรายการเดิมไม่ได้');
-      await store.updateItem(item.id, member(), input);
-      return { id: item.id };
+      const { files, added } = await readFiles(data, item.type, content.files);
+      const next = withFiles(input, files);
+      const approval = approvalOf(member(), next, { item, content });
+      await store.updateItem(item.id, member(), next, approval, added);
+      return { id: item.id, approval };
     }
 
     case 'DELETE items/:n':
@@ -138,18 +204,49 @@ async function route(store: Store, user: User | null, { method, path, body }: Ap
       return { ok: true };
 
     case 'GET items/:n/versions/:n': {
-      await readable(nums[0]);
+      const { item } = await readable(nums[0]);
       const content = await store.getVersion(nums[0], nums[1]);
       if (!content) throw new Refusal(404, 'ไม่พบเวอร์ชันนี้');
+      // The approval is for the current version only, so an older one must not show what an admin has not read.
+      const inside = !!user && (user.role === 'admin' || user.id === item.ownerId);
+      if (!inside && nums[1] !== item.version && risksIn(item.type, content).length) throw new Refusal(403, 'เวอร์ชันนี้มีจุดที่ระบบเตือน เปิดดูได้เฉพาะเจ้าของและผู้ดูแลระบบ');
       return content;
     }
 
+    case 'GET items/:n/files': {
+      const { files = [] } = (await readable(nums[0])).content;
+      const data = new Map((await store.getFiles(nums[0], files.map(f => f.hash))).map(f => [f.hash, f.data]));
+      if (files.some(f => !data.has(f.hash))) throw new Refusal(404, 'ไฟล์ประกอบไม่ครบ แจ้งเจ้าของรายการให้แนบใหม่');
+      return files.map(f => ({ path: f.path, data: data.get(f.hash)! }));
+    }
+
     case 'POST items/:n/restore': {
-      const { item, sample } = await editable(nums[0]);
+      const { item, sample, content: now } = await editable(nums[0]);
       const version = Number(data.version);
       const content = await store.getVersion(item.id, version);
       if (!content) throw new Refusal(404, 'ไม่พบเวอร์ชันนี้');
-      await store.updateItem(item.id, member(), { ...item, sample, content, note: `ย้อนกลับไปใช้เวอร์ชัน ${version}` });
+      const next: ItemInput = { ...item, sample, content, note: `ย้อนกลับไปใช้เวอร์ชัน ${version}` };
+      await store.updateItem(item.id, member(), next, approvalOf(member(), next, { item, content: now }));
+      return { ok: true };
+    }
+
+    case 'GET approvals': {
+      if (member().role !== 'admin') throw new Refusal(403, 'เฉพาะผู้ดูแลระบบ');
+      const waiting = (await store.listItems(user)).filter(i => i.visibility === 'public' && i.approval === 'waiting');
+      const found = await Promise.all(waiting.map(async ({ id }) => {
+        const detail = await store.getItem(id);
+        return detail && { item: detail.item, risks: risksIn(detail.item.type, detail.content) };
+      }));
+      return found.filter(f => !!f);
+    }
+
+    case 'POST items/:n/approval': {
+      if (member().role !== 'admin') throw new Refusal(403, 'เฉพาะผู้ดูแลระบบ');
+      const { item } = await readable(nums[0]);
+      const note = text(data.note, 500);
+      if (data.approve !== true && !note) throw new Refusal(400, 'บอกเหตุผลให้เจ้าของรายการรู้ก่อน');
+      const done = await store.setApproval(item.id, Number(data.version), data.approve === true ? 'ok' : 'declined', data.approve === true ? '' : note);
+      if (!done) throw new Refusal(409, 'รายการนี้ถูกแก้ไขหลังจากที่คุณเปิดดู ปิดแล้วเปิดใหม่เพื่ออ่านฉบับล่าสุด');
       return { ok: true };
     }
 

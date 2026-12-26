@@ -1,9 +1,10 @@
-import { Bot, FileText, Package, Sparkles, Users, Workflow } from 'lucide-react';
+import { Bot, Braces, FileText, Package, Sparkles, Users, Workflow } from 'lucide-react';
 import { CATEGORY_ICONS } from './List';
+import { held } from './Approval';
 import { shortTitle, TYPE_NAMES } from '../shared/search';
 import type { Item, ItemType } from '../shared/types';
 
-export const TYPE_ICONS = { prompt: FileText, skill: Package, agent: Bot, workflow: Workflow, team: Users } satisfies Record<ItemType, unknown>;
+export const TYPE_ICONS = { prompt: FileText, skill: Package, agent: Bot, workflow: Workflow, team: Users, json: Braces } satisfies Record<ItemType, unknown>;
 
 const INK = 'var(--art-line)';
 const SOLID = 'var(--art-solid)';
@@ -104,7 +105,7 @@ export function Cover({ item }: { item: Item }) {
     <span className="cover">
       <span className="tile"><Work size={26} strokeWidth={1.75} aria-hidden="true" /></span>
       <span className="cover-text">
-        <span className="cover-type"><Icon size={16} aria-hidden="true" />{TYPE_NAMES[item.type]}</span>
+        <span className="cover-type"><Icon size={16} aria-hidden="true" />{TYPE_NAMES[item.type]}{held(item) && (item.approval === 'declined' ? ' ไม่ผ่านการอนุมัติ' : ' รออนุมัติ')}</span>
         <b>{main}</b>
         {sub && <small>{sub}</small>}
       </span>

@@ -334,6 +334,27 @@ pre { margin: 0; font: inherit; font-size: var(--t-s); white-space: pre-wrap; ov
 .steps em { background: var(--slot); color: #74045f; border-radius: 3px; padding: 1px 8px; font-size: var(--t-s); margin-left: 10px; }
 .steps p { white-space: pre-line; }
 .steps .out { color: var(--soft); margin-bottom: 8px; }
+.flow, .files, .risks, .secrets { display: grid; gap: 12px; justify-items: start; }
+.use section > h2 + .flow, .use section > h2 + .files { margin-top: 12px; }
+.flow dl { display: grid; gap: 6px; } .flow dl div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; } .flow dt { color: var(--soft); } .flow dd { margin: 0; overflow-wrap: anywhere; }
+.flow ol, .files ul, .risks ul, .secrets ul { width: 100%; margin: 0; padding: 0; list-style: none; }
+.flow ol { counter-reset: f; }
+.flow li { counter-increment: f; position: relative; padding-left: 34px !important; } .flow li::before { content: counter(f); position: absolute; left: 0; color: var(--soft); }
+.flow li, .files li, .risks li, .secrets li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.flow li b, .files li b, .risks li b, .secrets li b { font-weight: 600; overflow-wrap: anywhere; }
+.flow li span, .files li span, .risks li span, .secrets li span { color: var(--soft); font-size: var(--t-s); overflow-wrap: anywhere; }
+.flow em, .files em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: var(--t-s); color: var(--soft); }
+.files li svg { flex: none; color: var(--soft); } .files li span { margin-left: auto; }
+.risks code, .secrets code { flex-basis: 100%; font: var(--t-s)/1.5 ui-monospace, var(--font); color: var(--soft); overflow-wrap: anywhere; }
+.risks li.strong b { color: var(--bad); }
+.warn { display: flex; gap: 10px; align-items: flex-start; } .warn svg { flex: none; margin-top: 5px; } .warn.strong { font-weight: 600; } .warn.strong svg { color: var(--bad); }
+.held, .decline { display: grid; gap: 8px; } .held { padding: 16px; margin-bottom: 20px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--edge); } .held p { overflow-wrap: anywhere; } .held p:first-child { display: flex; align-items: center; gap: 8px; }
+.decline { width: 100%; }
+.approvals article { display: grid; gap: 12px; margin-top: 24px; padding: 20px; background: var(--panel); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.to-approve { margin: 0 0 24px; }
+.badge { min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--fill); color: var(--on-fill); font-size: 13px; line-height: 22px; text-align: center; }
+.secrets { padding: 16px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--bad); }
+.secrets code { flex: 1 1 auto; } .secrets li .btn { margin-left: auto; }
 .tabs { display: flex; gap: 4px 22px; flex-wrap: wrap; margin: 36px 0 20px; border-bottom: 1px solid var(--line); }
 .tabs button { min-height: 44px; padding: 10px 0; color: var(--soft); border-bottom: 3px solid transparent; }
 .tabs button[aria-selected=true] { color: var(--ink); border-color: var(--strong); font-weight: 600; }
@@ -454,6 +475,8 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .search { order: 4; flex: 1 0 100%; }
 }
 /* On a phone held sideways the header would take almost half of the screen, so it scrolls away with the page. */
+/* The top menu is full on a phone, so the number becomes a dot there. The number is on the page behind the link. */
+@media (max-width: 1100px) { .top nav a:has(.badge) { position: relative; } .top nav .badge { position: absolute; top: 4px; right: 0; width: 8px; min-width: 0; height: 8px; padding: 0; overflow: hidden; color: transparent; } }
 @media (max-width: 1100px) and (max-height: 500px) {
   html { scroll-padding-top: 12px; }
   .top { position: static; }

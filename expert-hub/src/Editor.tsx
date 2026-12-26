@@ -1,16 +1,29 @@
 import { Plus, Trash2, Upload } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CATEGORIES, PLATFORMS } from '../shared/categories';
 import { bracketsToSlots, emptyContent, fieldsOf, MAX_TAGS, skillMeta, tagProblem, unnamed } from '../shared/content';
+import { MAX_FILES, MAX_FILES_BYTES, MAX_JSON_TEXT, MAX_SKILL_TEXT, sizeText } from '../shared/files';
+import { readFlow, readJson } from '../shared/flow';
 import { generate, LIMITS, OUTPUTS, type Brief } from '../shared/generate';
+import { risksIn } from '../shared/risks';
+import { BLANK, secretsInJson, secretsInText, withoutSecrets, type Finding } from '../shared/secrets';
 import { TYPE_ABOUT, TYPE_NAMES } from '../shared/search';
-import { ITEM_TYPES, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step } from '../shared/types';
+import { ITEM_TYPES, type Approval, type Content, type ItemDetail, type ItemInput, type ItemType, type Role, type Step } from '../shared/types';
 import { call, forget, getClient, keep, remember } from './client';
 import { TYPE_ICONS } from './Cover';
 import { Quality } from './Detail';
+import { Files, FlowView, Risks } from './FileView';
 import { go, useHub } from './hub';
+import { openSkill } from './zip';
 
 const SKILL_TEMPLATE = '---\nname: ชื่อ-skill-ภาษาอังกฤษ\ndescription: ทำอะไร และ AI ควรใช้เมื่อไหร่\n---\n\n# ชื่องาน\n\n## ขั้นตอน\n1. \n2. \n\n## รูปแบบผลลัพธ์\n\n## ข้อห้าม\n- ';
+/** Keys, passwords and personal data that the text of a skill or a workflow still holds. */
+function secretsOf(type: ItemType, text: string): Finding[] {
+  if (type === 'skill') return secretsInText(text);
+  if (type !== 'json') return [];
+  const read = readJson(text);
+  return 'value' in read ? secretsInJson(read.value) : [];
+}
 const blankStep = (): Step => ({ title: '', by: 'ai', prompt: '', output: '' });
 const blankRole = (): Role => ({ name: '', duty: '', prompt: '' });
 
@@ -20,6 +33,7 @@ const starter = (type: ItemType): ItemInput => ({
     ...emptyContent(),
     blocks: type === 'skill' ? [{ name: 'SKILL.md', text: SKILL_TEMPLATE }]
       : type === 'agent' ? [{ name: 'บทบาท', text: '' }, { name: 'วิธีทำงาน', text: '' }, { name: 'ข้อจำกัด', text: '' }]
+      : type === 'json' ? [{ name: 'JSON', text: '' }]
       : type === 'prompt' ? [{ name: '', text: '' }] : [],
     steps: type === 'workflow' || type === 'team' ? [blankStep(), blankStep(), { ...blankStep(), by: 'human' }] : [],
     roles: type === 'team' ? [blankRole(), blankRole()] : [],
@@ -42,6 +56,8 @@ export default function Editor({ id }: { id: number | null }) {
   const [problem, setProblem] = useState<ReturnType<typeof unnamed>>(null);
   const [resumed, setResumed] = useState(false);
   const [older, setOlder] = useState<Work | null>(null); // work that began from a version that has since been replaced
+  const [badFile, setBadFile] = useState('');
+  const [opened, setOpened] = useState('');
   const [kept, setKept] = useState(true);
   const start = useRef<Work | null>(null); // the form before anything was typed
   const me = hub.catalog.me?.id;
@@ -49,7 +65,7 @@ export default function Editor({ id }: { id: number | null }) {
   const open = (work: Work) => { setDraft(work.draft); setTags(work.tags); setBrief(work.brief); setAsking(work.asking); };
 
   useEffect(() => {
-    setDraft(null); setError(''); setTags(''); setBrief(blankBrief()); setAsking(false); setResumed(false); setOlder(null);
+    setDraft(null); setError(''); setTags(''); setBrief(blankBrief()); setAsking(false); setResumed(false); setOlder(null); setBadFile(''); setOpened('');
     if (!me) return;
     const work = remember<Work | null>(key, null);
     if (id === null) {
@@ -94,7 +110,7 @@ export default function Editor({ id }: { id: number | null }) {
   const set = (patch: Partial<ItemInput>) => { setDraft({ ...draft, ...patch }); setProblem(null); };
   const startOver = async () => {
     if (!await hub.confirm({ title: 'ทิ้งร่างนี้?', note: 'สิ่งที่พิมพ์ไว้และยังไม่ได้บันทึกจะหายไป', yes: 'ทิ้งร่าง' })) return;
-    forget(key); setResumed(false); setProblem(null); setError('');
+    forget(key); setResumed(false); setProblem(null); setError(''); setBadFile(''); setOpened('');
     if (id === null) { start.current = null; setDraft(null); } else open(start.current!);
   };
   /** Before new content takes the place of what the person wrote. */
@@ -115,13 +131,24 @@ export default function Editor({ id }: { id: number | null }) {
     setProblem(found);
     if (found) return document.getElementById(found.field)?.focus();
     if (badTags) return document.getElementById('tags')?.focus();
+    const text = blocks[0]?.text ?? '';
+    if (draft.type === 'json') {
+      const read = readJson(text);
+      if ('problem' in read) { setError(read.problem); return document.getElementById('btext-0')?.focus(); }
+    }
+    const secrets = secretsOf(draft.type, text);
+    if (secrets.length && !await hub.confirm({
+      title: `ยังมีข้อมูลที่อาจเป็นความลับ ${secrets.length} จุด`,
+      note: draft.visibility === 'public' ? 'ทุกคนที่เปิดรายการนี้จะเห็นข้อมูลเหล่านี้' : 'ตอนนี้มีแค่คุณกับผู้ดูแลระบบที่เห็น แต่ถ้าแชร์ภายหลัง ทุกคนจะเห็นด้วย',
+      yes: 'บันทึกทั้งที่ยังมี', no: 'กลับไปแก้',
+    })) return document.getElementById('secrets')?.focus();
     setBusy(true); setError('');
     try {
       const body = { ...draft, tags: tagList };
-      const saved = await call<{ id: number }>(id === null ? 'POST' : 'PUT', id === null ? 'items' : `items/${id}`, body);
+      const saved = await call<{ id: number; approval: Approval }>(id === null ? 'POST' : 'PUT', id === null ? 'items' : `items/${id}`, body);
       forget(key);
       await hub.reload();
-      hub.say('บันทึกแล้ว');
+      hub.say(saved.approval !== 'ok' && draft.visibility === 'public' ? 'บันทึกแล้ว รอผู้ดูแลอนุมัติก่อน คนอื่นถึงจะเห็น' : 'บันทึกแล้ว');
       go('mine'); // closing the details then leads here, not back to a form that is already saved
       go(`item-${saved.id}`);
     } catch (e) { setError((e as Error).message); }
@@ -129,10 +156,29 @@ export default function Editor({ id }: { id: number | null }) {
   };
   const upload = async (file?: File) => {
     if (!file) return;
-    const text = await file.text();
-    if (!await mayReplace()) return;
-    const meta = skillMeta(text);
-    set({ title: draft.title || meta.name, summary: draft.summary || meta.description, content: { ...draft.content, blocks: [{ name: 'SKILL.md', text }] } });
+    setBadFile(''); setOpened('');
+    const isJson = draft.type === 'json';
+    const isZip = !isJson && /\.(zip|skill)$/i.test(file.name);
+    // A packed file holds more than its own size, and what is inside is measured before it is unpacked.
+    const most = isJson ? MAX_JSON_TEXT * 3 : isZip ? MAX_FILES_BYTES * 2 : MAX_SKILL_TEXT * 3;
+    try {
+      if (file.size > most) throw new Error(`ไฟล์นี้ใหญ่เกินไป (${sizeText(file.size)})`);
+      const { text, files, left } = isZip ? openSkill(new Uint8Array(await file.arrayBuffer())) : { text: await file.text(), files: [], left: 0 };
+      if (text.length > (isJson ? MAX_JSON_TEXT : MAX_SKILL_TEXT)) throw new Error(`เนื้อหายาวเกิน ${(isJson ? MAX_JSON_TEXT : MAX_SKILL_TEXT).toLocaleString()} ตัวอักษร`);
+      const read = isJson ? readJson(text) : null;
+      if (read && 'problem' in read) throw new Error(read.problem);
+      if (!await mayReplace()) return;
+      const { files: _, ...content } = draft.content;
+      if (read) {
+        const flow = readFlow(read.value);
+        set({ title: draft.title || flow.name || file.name.replace(/\.json$/i, ''), content: { ...content, blocks: [{ name: 'JSON', text }] } });
+        if (!tags.trim() && flow.app) setTags(flow.app);
+      } else {
+        const meta = skillMeta(text);
+        set({ title: draft.title || meta.name, summary: draft.summary || meta.description, content: { ...content, blocks: [{ name: 'SKILL.md', text }], ...(files.length && { files }) } });
+      }
+      setOpened(`เปิด ${file.name} แล้ว ยังไม่ได้บันทึก${left ? ` ข้าม ${left} ไฟล์ที่อยู่นอกโฟลเดอร์ของ skill หรือใช้ชื่อไม่ได้` : ''}`);
+    } catch (e) { setBadFile((e as Error).message); }
   };
 
   const nameProps = (field: string) => ({ id: field, 'aria-invalid': problem?.field === field || undefined, 'aria-describedby': problem?.field === field ? 'name-problem' : undefined });
@@ -150,9 +196,13 @@ export default function Editor({ id }: { id: number | null }) {
         <form onSubmit={e => { e.preventDefault(); save(); }}>
           <div className="main-col">
             {draft.type === 'prompt' && id === null && <button type="button" className="btn small" onClick={() => setAsking(true)}>ให้ช่วยสร้างจากคำถาม 5 ข้อ</button>}
-            {draft.type === 'skill' && (
-              <label className="btn small file"><Upload size={16} />เปิดไฟล์ SKILL.md<input type="file" accept=".md,.txt" onChange={e => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>
+            {draft.type === 'skill' && <p className="note">วางข้อความในช่องด้านล่าง หรือเปิดไฟล์ SKILL.md หรือ .zip ที่มีไฟล์ประกอบ (ไม่เกิน {MAX_FILES} ไฟล์ รวม {sizeText(MAX_FILES_BYTES)})</p>}
+            {draft.type === 'json' && <p className="note">วางข้อความในช่องด้านล่าง หรือเปิดไฟล์ .json ที่ส่งออกจากโปรแกรม ใน n8n กดเมนู ⋯ มุมขวาบน แล้วเลือก Download</p>}
+            {(draft.type === 'skill' || draft.type === 'json') && (
+              <label className="btn small file"><Upload size={16} />{draft.type === 'json' ? 'เปิดไฟล์ .json' : 'เปิดไฟล์ SKILL.md หรือ .zip'}<input type="file" accept={draft.type === 'json' ? '.json,application/json' : '.md,.txt,.zip,.skill'} onChange={e => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>
             )}
+            {badFile && <p className="error" role="alert">{badFile}</p>}
+            {opened && <p className="note" role="status">{opened}</p>}
 
             {roles.length > 0 && <h2>บทบาท</h2>}
             {roles.map((r, i) => {
@@ -188,14 +238,20 @@ export default function Editor({ id }: { id: number | null }) {
             {blocks.map((b, i) => {
               const edit = (p: { name?: string; text?: string }) => setContent({ blocks: blocks.map((x, n) => (n === i ? { ...x, ...p } : x)) });
               return (
-                <fieldset key={i}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}{blocks.length === 1 && <small> (จำเป็น)</small>}</legend>
+                <fieldset key={i}><legend>{draft.type === 'skill' ? 'ไฟล์ SKILL.md' : draft.type === 'json' ? 'ข้อความ JSON' : blocks.length > 1 ? `ส่วนที่ ${i + 1}` : 'เนื้อหา'}{blocks.length === 1 && <small> (จำเป็น)</small>}</legend>
                   {blocks.length > 1 && <div className="row"><label>ชื่อส่วน<input id={`bname-${i}`} maxLength={80} value={b.name} onChange={e => edit({ name: e.target.value })} /></label>
                     <Remove onClick={() => setContent({ blocks: blocks.filter((_, n) => n !== i) })} /></div>}
-                  <textarea id={`btext-${i}`} className={`${blocks.length > 1 ? '' : 'long-text'} ${draft.type === 'skill' ? 'code' : ''}`} aria-label="เนื้อหา"
-                    placeholder="ใส่ {ชื่อข้อมูล} ตรงที่อยากให้ผู้ใช้เติมเอง" value={b.text} onChange={e => edit({ text: e.target.value })} />
+                  <textarea id={`btext-${i}`} className={`${blocks.length > 1 ? '' : 'long-text'} ${draft.type === 'skill' || draft.type === 'json' ? 'code' : ''}`} aria-label="เนื้อหา" spellCheck={draft.type !== 'json'}
+                    placeholder={draft.type === 'json' ? 'วาง JSON ที่นี่' : 'ใส่ {ชื่อข้อมูล} ตรงที่อยากให้ผู้ใช้เติมเอง'} value={b.text} onChange={e => edit({ text: e.target.value })} />
                 </fieldset>
               );
             })}
+            {draft.type === 'skill' && !!draft.content.files?.length && (
+              <fieldset><legend>ไฟล์ประกอบ</legend>
+                <Files files={draft.content.files} onRemove={path => { const { files = [], ...content } = draft.content; const rest = files.filter(f => f.path !== path); set({ content: { ...content, ...(rest.length && { files: rest }) } }); }} />
+              </fieldset>
+            )}
+            {(draft.type === 'skill' || draft.type === 'json') && <Checked type={draft.type} content={draft.content} saved={id !== null} waits={hub.catalog.me.role !== 'admin'} onText={text => setContent({ blocks: [{ ...blocks[0], text }] })} />}
             {(draft.type === 'prompt' || draft.type === 'agent') && (
               <div className="row">
                 {blocks.length < 20 && <Add onClick={() => setContent({ blocks: [...blocks, { name: '', text: '' }] })}>เพิ่มส่วน</Add>}
@@ -218,13 +274,13 @@ export default function Editor({ id }: { id: number | null }) {
               <option value="">เลือกหมวดหมู่</option>{CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
             <label htmlFor="tags">แท็ก<small>คั่นด้วยจุลภาค ไม่เกิน {MAX_TAGS} แท็ก</small><input id="tags" value={tags} aria-invalid={!!badTags || undefined} aria-describedby={badTags ? 'tags-problem' : undefined} onChange={e => setTags(e.target.value)} /></label>
             {badTags && <p className="error" id="tags-problem" role="alert">{badTags}</p>}
-            <div role="group" aria-label="ใช้กับ AI">
+            {draft.type !== 'json' && <div role="group" aria-label="ใช้กับ AI">
               <span className="label">ใช้กับ AI</span>
               <div className="chips">{PLATFORMS.map(p => {
                 const on = draft.platforms.includes(p.id);
                 return <button type="button" key={p.id} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ platforms: on ? draft.platforms.filter(x => x !== p.id) : [...draft.platforms, p.id] })}>{p.name}</button>;
               })}</div>
-            </div>
+            </div>}
             <div role="radiogroup" aria-label="ใครเห็นได้">
               <span className="label">ใครเห็นได้</span>
               <label className="check"><input type="radio" name="vis" checked={draft.visibility === 'private'} onChange={() => set({ visibility: 'private' })} />เฉพาะฉัน</label>
@@ -243,6 +299,36 @@ export default function Editor({ id }: { id: number | null }) {
 
 const Add = ({ onClick, children }: { onClick(): void; children: ReactNode }) => <button type="button" className="btn small" onClick={onClick}><Plus size={16} />{children}</button>;
 const Remove = ({ onClick, disabled }: { onClick(): void; disabled?: boolean }) => <button type="button" className="icon" aria-label="ลบส่วนนี้" disabled={disabled} onClick={onClick}><Trash2 size={18} /></button>;
+
+/** What the page can tell about a skill or a workflow while it is being written. */
+function Checked({ type, content, saved, waits, onText }: { type: ItemType; content: Content; saved: boolean; waits: boolean; onText(text: string): void }) {
+  const text = useDeferredValue(content.blocks[0]?.text ?? '');
+  const flow = useMemo(() => { const read = type === 'json' ? readJson(text) : null; return read && ('value' in read ? readFlow(read.value) : read.problem); }, [type, text]);
+  const secrets = useMemo(() => secretsOf(type, text), [type, text]);
+  const risks = useMemo(() => (text === SKILL_TEMPLATE && !content.files ? [] : risksIn(type, { ...content, blocks: [{ name: '', text }] })), [type, text, content.files]);
+  if (!text.trim() || text === SKILL_TEMPLATE) return null;
+  if (typeof flow === 'string') return <p className="error" role="status">{flow}</p>;
+  return (
+    <>
+      {secrets.length > 0 && (
+        <section className="secrets" id="secrets" tabIndex={-1} aria-label="ข้อมูลที่อาจเป็นความลับ">
+          <h2>พบข้อมูลที่อาจเป็นความลับ {secrets.length} จุด</h2>
+          <ul>{secrets.slice(0, 30).map((f, i) => (
+            <li key={i}><b>{f.what}</b><span>{f.where}</span><code>{f.preview}</code>
+              <button type="button" className="btn small" aria-label={`ลบ ${f.what} ใน ${f.where}`} onClick={() => onText(withoutSecrets(text, [f], type === 'json'))}>ลบออก</button></li>
+          ))}</ul>
+          <button type="button" className="btn main" onClick={() => onText(withoutSecrets(text, secrets, type === 'json'))}>ลบออกทั้ง {secrets.length} จุด</button>
+          <p className="note">รหัสและข้อมูลส่วนตัวจะถูกแทนด้วย {BLANK} ให้คนที่นำไปใช้ใส่ของตัวเอง</p>
+          {saved && <p className="note">เวอร์ชันเก่าที่บันทึกไว้ยังมีข้อมูลเดิม และคนที่เห็นรายการนี้เปิดดูได้ ถ้าเคยบันทึกรหัสไว้ ให้ยกเลิกรหัสนั้นที่บริการต้นทางแล้วออกใหม่</p>}
+        </section>
+      )}
+      {secrets.length === 0 && <p className="note">ไม่พบรหัสหรือกุญแจในรูปแบบที่ระบบรู้จัก แต่ระบบอาจตรวจไม่ครบ อ่านทวนอีกครั้งก่อนแชร์</p>}
+      {flow && <section aria-label="ไฟล์นี้ทำอะไร"><h2>ไฟล์นี้ทำอะไร</h2><FlowView flow={flow} /></section>}
+      <Risks risks={risks} />
+      {waits && risks.length > 0 && <p className="note">เมื่อแชร์ให้ทุกคน รายการนี้ต้องรอผู้ดูแลอนุมัติก่อน เพราะมีจุดที่ระบบเตือน</p>}
+    </>
+  );
+}
 
 function Interview({ brief: b, setBrief: setB, onDone, onSkip }: { brief: Brief; setBrief(b: Brief): void; onDone(b: Brief): void; onSkip(): void }) {
   const field = (key: 'task' | 'role' | 'audience' | 'source', label: string, hint: string) => (

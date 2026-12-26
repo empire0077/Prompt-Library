@@ -1,4 +1,5 @@
 import { allText, fieldsOf, skillMeta } from './content';
+import { flowIn } from './flow';
 import type { Content, ItemType } from './types';
 
 export interface Check { label: string; points: number; ok: boolean; tip: string }
@@ -24,6 +25,16 @@ export function checksFor(type: ItemType, content: Content, sample: string): Che
       { label: 'มีขั้นตอนทำงาน', points: 20, ok: has(/^\s*(\d+[.)]|[-*]) /m), tip: 'เขียนขั้นตอนเป็นข้อๆ' },
       { label: 'บอกรูปแบบผลลัพธ์', points: 15, ok: has(/ผลลัพธ์|รูปแบบ|output|format|template|```/i), tip: 'ระบุว่าผลลัพธ์ต้องออกมาหน้าตาแบบไหน' },
       example,
+    ];
+  }
+
+  if (type === 'json') {
+    const flow = flowIn(content.blocks[0]?.text ?? '');
+    return [
+      { label: 'เขียนถูกรูปแบบ JSON', points: 30, ok: !!flow, tip: 'ส่งออกไฟล์จากโปรแกรมใหม่ แล้วนำมาวางทั้งไฟล์' },
+      { label: 'แสดงขั้นตอนให้ดูก่อนโหลดได้', points: 30, ok: !!flow?.steps.length, tip: 'ตอนนี้อ่านขั้นตอนได้จากไฟล์ของ n8n และ Make' },
+      { label: 'มีจุดเริ่มทำงาน', points: 20, ok: !!flow?.steps.some(s => s.start), tip: 'เพิ่มขั้นตอนที่บอกว่าเริ่มเมื่อไหร่ เช่น ตามเวลาหรือเมื่อมีข้อมูลเข้า' },
+      { ...example, points: 20 },
     ];
   }
 

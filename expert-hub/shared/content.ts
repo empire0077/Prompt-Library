@@ -12,9 +12,12 @@ export function allText(content: Content): string {
   ].join('\n');
 }
 
+/** Braces in a skill file or in JSON are code, not blanks. */
+const hasBlanks = (type: ItemType) => type !== 'skill' && type !== 'json';
+
 /** Blanks to fill in, in reading order. The text decides which exist; saved variables add labels. */
 export function fieldsOf(type: ItemType, content: Content): Variable[] {
-  if (type === 'skill') return []; // braces in a skill file are code, not blanks
+  if (!hasBlanks(type)) return [];
   const names = new Set([...allText(content).matchAll(SLOT)].map(m => m[1]));
   return [...names].map(name => content.variables.find(v => v.name === name) ?? { name });
 }
@@ -48,7 +51,7 @@ export const bracketsToSlots = (text: string): string =>
 /** The text a person pastes into an AI tool. */
 export function compile(type: ItemType, title: string, content: Content, values: Record<string, string> = {}): string {
   const f = (t: string) => fill(t, values).trim();
-  if (type === 'skill') return content.blocks.map(b => b.text.trim()).join('\n\n');
+  if (!hasBlanks(type)) return content.blocks.map(b => b.text.trim()).join('\n\n');
 
   const parts: string[] = [];
   if (type === 'team') {
@@ -83,7 +86,7 @@ export function shapeOf(type: ItemType, content: Content): number[][] {
       const size = Math.min(room, slot ? Math.max(6, Math.round(n / 2)) : Math.ceil(n / 3));
       if (size > 0) { row.push(slot ? -size : size); room -= size; }
     };
-    if (type !== 'skill') {
+    if (hasBlanks(type)) {
       for (const m of line.matchAll(SLOT)) {
         push(m.index - last, false);
         push(m[1].length, true);

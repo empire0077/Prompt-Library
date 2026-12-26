@@ -67,7 +67,7 @@ export function parseQuery(query: string): string[][] {
 
 /** What people call each kind of item, so that "agent" or "ทีม AI" finds them. */
 const TYPE_WORDS: Record<ItemType, string> = {
-  prompt: '', skill: 'skill', agent: 'agent', workflow: 'workflow ลำดับงาน', team: 'ทีม ai multi-agent',
+  prompt: '', skill: 'skill', agent: 'agent', workflow: 'workflow ลำดับงาน', team: 'ทีม ai multi-agent', json: 'json workflow automation อัตโนมัติ',
 };
 
 const FIELDS: [(i: Item) => string, number][] = [
@@ -165,7 +165,7 @@ export function shortTitle(title: string): { main: string; sub: string } {
 }
 
 export const TYPE_NAMES: Record<ItemType, string> = {
-  prompt: 'Prompt', skill: 'Skill', agent: 'Agent', workflow: 'Workflow', team: 'ทีม AI',
+  prompt: 'Prompt', skill: 'Skill', agent: 'Agent', workflow: 'Workflow', team: 'ทีม AI', json: 'JSON',
 };
 
 export const TYPE_ABOUT: Record<ItemType, string> = {
@@ -174,6 +174,7 @@ export const TYPE_ABOUT: Record<ItemType, string> = {
   agent: 'บทบาทถาวร ตั้งเป็น GPT, Gem หรือ Project ได้',
   workflow: 'ลำดับงานหลายขั้น มีจุดให้คนตรวจ',
   team: 'หลายบทบาท ทำงานส่งต่อกัน',
+  json: 'ไฟล์งานอัตโนมัติที่ส่งออกจากโปรแกรม เช่น n8n',
 };
 
 /** The part of a summary that says what the item does. Many open with background or a job title first. */
