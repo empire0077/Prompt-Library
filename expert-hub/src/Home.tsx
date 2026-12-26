@@ -64,6 +64,7 @@ export default function Home({ search }: { search(q: string): void }) {
         <button className="more-below" onClick={() => document.getElementById('stories')?.scrollIntoView()}>ดูเรื่องเด่น<ChevronDown size={18} aria-hidden="true" /></button>
       </section>
 
+      <div className="stories-band">
       <header className="stories-head" id="stories">
         <h2 id="stories-title">เรื่องเด่น</h2>
         <label className="job-pick">แนะนำให้ตรงกับงานของ
@@ -81,8 +82,9 @@ export default function Home({ search }: { search(q: string): void }) {
           </a>
         ))}
       </section>
+      </div>
 
-      {picks.length > 0 && <List title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'} items={picks} />}
+      {picks.length > 0 && <List id="row-picks" title={jobInfo ? `แนะนำสำหรับ${jobInfo.name}` : 'จากที่คุณเคยใช้และเก็บไว้'} items={picks} />}
       {top.length > 0 && <List id="row-top" title="ถูกนำไปใช้บ่อย" hint={<span>ยอดสะสมจากการคัดลอกและดาวน์โหลด รวมเว็บเดิม</span>} items={top} ranked />}
       {skills.length > 0 && <List id="row-skills" title="Skills สำหรับติดตั้งใน AI" hint={<a href="#skills">ดูทั้งหมด<span className="sr"> Skills</span></a>} items={skills} />}
       {workers.length > 0 && <List id="row-workforce" title="AI Workforce พร้อมเข้าทีม" hint={<a href="#workforce">ดูทั้งหมด<span className="sr"> AI Workforce</span></a>} items={workers} />}

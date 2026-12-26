@@ -1,0 +1,38 @@
+/* The switch, on the home page only */
+.looks { position: fixed; z-index: 9; right: 20px; bottom: 20px; display: none; padding: 4px; border-radius: 14px; background: var(--pop); box-shadow: 0 0 0 1px var(--edge), 0 8px 24px rgba(10, 13, 18, .2); }
+body:has(.home) .looks { display: flex; }
+.looks button { min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: var(--t-s); color: var(--soft); }
+.looks button[aria-pressed=true] { background: var(--raised); color: var(--ink); font-weight: 600; }
+@media (max-width: 760px) { .looks { right: 50%; translate: 50% 0; bottom: 12px; white-space: nowrap; } .home .more-below { bottom: 72px; } .home .hero { padding-bottom: 124px; } }
+
+/* Both: every section is a band from edge to edge, with room above and below and a larger heading. */
+:root:is([data-look=a], [data-look=b]) {
+  .home > :not(.hero) { margin: 0 calc(var(--gutter) * -1); padding: 52px var(--gutter) 56px; border: 0; background: var(--band); --raised: var(--on-band); --cover: var(--on-band); --hint: var(--soft); --line: var(--band-line); }
+  .home > .list > header { gap: 4px 16px; }
+  .home h2 { font-size: var(--t-xl); }
+  .home > .list .lines { margin-top: 18px; }
+  .home .stories-head { margin: 0 0 20px; }
+  .home .chip:hover:not(.on) { background: var(--raised-hover); }
+  .home .story { --raised: light-dark(#f0f0f1, #2f3644); --cover: var(--panel); --i-sky: var(--panel); }
+}
+:root[data-look=a] .home {
+  > :not(.hero) { --band: light-dark(#ffffff, #0a0e16); --on-band: light-dark(#f0f1f4, #1e2430); --band-line: light-dark(#e3e5e9, #2a313e); }
+  .story { --panel: light-dark(#ffffff, #232a38); --i-main: light-dark(#e9eaeb, #323a4a); }
+  .lead-story { --i-sky: light-dark(#d8dce4, #2a3242); --i-main: light-dark(#eceef2, #3a4356); --panel: light-dark(#ffffff, #3f485b); --raised: var(--panel); --soft: light-dark(#454a54, #d0d3da); }
+  > :nth-child(even) { --band: light-dark(#eceef2, #151a25); --on-band: light-dark(#ffffff, #262d3a); --band-line: light-dark(#dcdfe5, #303846); }
+}
+/* B: one light colour for each section, which its icons share. The large story is the strongest patch of the page. */
+:root[data-look=b] .home {
+  > :not(.hero) { --on-band: light-dark(#ffffff, color-mix(in srgb, #ffffff 9%, var(--band))); --band-line: color-mix(in srgb, var(--mark) 20%, var(--band)); }
+  > .stories-band { --band: light-dark(#fdeefb, #1c101d); --mark: var(--strong); }
+  > #row-picks { --band: light-dark(#fdf3d7, #1c170b); --mark: light-dark(#855400, #f3c969); }
+  > #row-top { --band: light-dark(#e4effd, #0c1828); --mark: light-dark(#1a5bb5, #93c2ff); }
+  > #row-skills { --band: light-dark(#e0f4e9, #0b1c16); --mark: light-dark(#17704a, #8fe3b4); }
+  > #row-workforce { --band: light-dark(#fdeadf, #20130c); --mark: light-dark(#a8430f, #ffb48c); }
+  > #row-cat { --band: light-dark(#eceef2, #12161f); --mark: var(--strong); }
+  > .list .tile { color: var(--mark); }
+  .lead-story { --i-sky: light-dark(#f8c6f1, #571a4d); --i-main: light-dark(#fde6fa, #70285f); --i-mid: light-dark(#e3bfdd, #8d6a86); --i-deep: light-dark(#6b4465, #2a0c25); --i-warm: light-dark(#cf07aa, #ef82e1); --soft: light-dark(#5a3a55, #f0cdea); --panel: light-dark(#ffffff, #3a1034); --raised: light-dark(#ffffff, #3a1034); }
+}
+@media (max-width: 760px) {
+  :root:is([data-look=a], [data-look=b]) .home > :not(.hero) { padding-block: 36px 38px; }
+}
