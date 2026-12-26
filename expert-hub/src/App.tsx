@@ -176,7 +176,8 @@ export default function App() {
   const editId = /^edit-\d+$/.test(page) ? Number(page.slice(5)) : null;
   const catSlug = page.startsWith('cat-') ? page.slice(4) : '';
   const browse = searching || page === 'explore' || page === 'skills' || !!catSlug;
-  const nav = [['home', 'หน้าแรก', House], ['explore', 'สำรวจ', Compass], ['skills', 'Skills', Package], ['workforce', 'AI Workforce', Users], ['mine', 'ของฉัน', Bookmark]] as const;
+  // What belongs to an account, "ของฉัน" and "สร้าง", is in the menu only for people who are signed in.
+  const nav = ([['home', 'หน้าแรก', House], ['explore', 'สำรวจ', Compass], ['skills', 'Skills', Package], ['workforce', 'AI Workforce', Users], ['mine', 'ของฉัน', Bookmark]] as const).filter(([k]) => k !== 'mine' || catalog.me);
   const cats = CATEGORIES.filter(c => catalog.items.some(i => i.category === c.slug));
 
   return (
@@ -196,7 +197,7 @@ export default function App() {
         <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'} title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         <div className="account">
         {catalog.me && <a className="me" href="#mine" aria-label={`บัญชีของ ${catalog.me.name}`} title={catalog.me.name}><Avatar src={catalog.me.avatar} /><span>{catalog.me.name}</span></a>}
-        <a className="btn small" href="#create" aria-label="สร้าง"><Plus size={18} />สร้าง</a>
+        {catalog.me && <a className="btn small" href="#create" aria-label="สร้าง"><Plus size={18} />สร้าง</a>}
         {catalog.me
           ? <button className="btn small signout" onClick={hub.signOut}>ออกจากระบบ</button>
           : <button className="btn small main" onClick={client.signIn}>เข้าสู่ระบบ</button>}

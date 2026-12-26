@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CATEGORIES, JOBS } from '../shared/categories';
 import { popularity, recommend } from '../shared/search';
@@ -61,9 +61,10 @@ export default function Home({ search }: { search(q: string): void }) {
         <div className="chips">
           {TASKS.map(t => <button key={t} className="chip" onClick={() => search(t)}>{t}</button>)}
         </div>
+        <button className="more-below" onClick={() => document.getElementById('stories')?.scrollIntoView()}>ดูเรื่องเด่น<ChevronDown size={18} aria-hidden="true" /></button>
       </section>
 
-      <header className="stories-head">
+      <header className="stories-head" id="stories">
         <h2 id="stories-title">เรื่องเด่น</h2>
         <label className="job-pick">แนะนำให้ตรงกับงานของ
           <select id="job" value={job ?? ''} onChange={e => setJob(e.target.value || null)}>
