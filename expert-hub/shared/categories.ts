@@ -1,0 +1,58 @@
+import type { Category } from './types';
+
+/** Slugs match the categories of the original Prompt Library, so its prompts import unchanged. */
+export const CATEGORIES: Category[] = [
+  { slug: 'presentation', name: 'งานนำเสนอ' },
+  { slug: 'management', name: 'บริหารจัดการ' },
+  { slug: 'analysis', name: 'วิเคราะห์ธุรกิจ' },
+  { slug: 'data-analytics', name: 'วิเคราะห์ข้อมูล' },
+  { slug: 'document', name: 'เอกสารและการประชุม' },
+  { slug: 'procurement', name: 'จัดซื้อจัดจ้าง' },
+  { slug: 'finance', name: 'การเงิน' },
+  { slug: 'hr', name: 'ทรัพยากรบุคคล' },
+  { slug: 'knowledge-management', name: 'จัดการความรู้' },
+  { slug: 'academic', name: 'งานวิชาการ' },
+  { slug: 'programming', name: 'พัฒนาระบบ' },
+  { slug: 'sales-and-marketing', name: 'ขายและการตลาด' },
+  { slug: 'image-and-video', name: 'ภาพและวิดีโอ' },
+];
+
+export const categoryOf = (slug: string): Category =>
+  CATEGORIES.find(c => c.slug === slug) ?? { slug, name: 'อื่นๆ' };
+
+export interface Platform { id: string; name: string; url: string }
+export const PLATFORMS: Platform[] = [
+  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/' },
+  { id: 'claude', name: 'Claude', url: 'https://claude.ai/new' },
+  { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app' },
+  { id: 'copilot', name: 'Copilot', url: 'https://copilot.microsoft.com/' },
+  { id: 'notebooklm', name: 'NotebookLM', url: 'https://notebooklm.google.com/' },
+  { id: 'coremind', name: 'PEA CoreMind', url: 'https://coremind.pea.co.th/' },
+  { id: 'codex', name: 'Codex', url: 'https://chatgpt.com/codex' },
+  { id: 'google-ai-studio', name: 'Google AI Studio', url: 'https://aistudio.google.com/' },
+  { id: 'claude-cowork', name: 'Claude Cowork', url: 'https://claude.ai/' },
+  { id: 'ideogram', name: 'Ideogram', url: 'https://ideogram.ai/' },
+];
+
+/** Job roles from the project brief, each with the kinds of work it meets most. */
+export const JOBS: { id: string; name: string; categories: string[] }[] = [
+  { id: 'executive', name: 'ผู้บริหาร', categories: ['management', 'finance', 'analysis'] },
+  { id: 'manager', name: 'ผู้จัดการ', categories: ['management', 'presentation', 'hr'] },
+  { id: 'analyst', name: 'นักวิเคราะห์', categories: ['data-analytics', 'analysis', 'finance'] },
+  { id: 'engineer', name: 'วิศวกร', categories: ['data-analytics', 'knowledge-management', 'procurement'] },
+  { id: 'developer', name: 'นักพัฒนาระบบ', categories: ['programming', 'data-analytics'] },
+  { id: 'academic', name: 'นักวิชาการ', categories: ['academic', 'presentation', 'knowledge-management'] },
+  { id: 'support', name: 'สายสนับสนุน', categories: ['document', 'procurement', 'hr'] },
+];
+
+/** Job roles that meet this kind of work often. Empty when no role stands out. */
+export const jobsFor = (category: string) => JOBS.filter(j => j.categories.includes(category)).map(j => j.name);
+
+const CAUTIONS: Record<string, string> = {
+  procurement: 'ตรวจเงื่อนไขกับระเบียบจัดซื้อจัดจ้างฉบับปัจจุบันและผู้รับผิดชอบก่อนใช้จริง',
+  finance: 'ตรวจตัวเลขและสมมติฐานกับข้อมูลต้นทางก่อนใช้ตัดสินใจ',
+  hr: 'ลบชื่อและข้อมูลส่วนบุคคลของพนักงานหรือผู้สมัครก่อนวางใน AI',
+  'data-analytics': 'ลบข้อมูลที่ระบุตัวลูกค้าหรือผู้ใช้ไฟฟ้าก่อนวางใน AI และตรวจตัวเลขซ้ำ',
+};
+export const cautionFor = (category: string) =>
+  CAUTIONS[category] ?? 'ตรวจคำตอบก่อนใช้จริง และอย่าวางข้อมูลลับหรือข้อมูลส่วนบุคคลใน AI';

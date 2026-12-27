@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-demo/
+server-dist/
+demo/legacy.json
+.env*
+!.env.example
