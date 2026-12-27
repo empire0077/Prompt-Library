@@ -33,7 +33,7 @@ const SLOGAN = 'แชร์คำสั่ง AI หยิบใช้ได้
 export function Logo() {
   return (
     <a className="logo" href="#home" aria-label={`Prompt Hub ${SLOGAN} หน้าแรก`}>
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style={{ fill: 'var(--brand)' }} /><path d="M9 7h14v18l-7-5-7 5z" fill="#fff" /><rect x="12" y="11" width="8" height="3" style={{ fill: 'var(--brand)' }} /></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style={{ fill: 'var(--brand)' }} /><path d="M7.5 27.2V13.7a8.7 8.7 0 1 1 8.7 8.7h-2.6z" fill="#fff" /><path d="M13.9 9.9l4.4 3.9-4.4 3.9" fill="none" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--brand)' }} /></svg>
       <span>Prompt Hub<small>{SLOGAN}</small></span>
     </a>
   );
