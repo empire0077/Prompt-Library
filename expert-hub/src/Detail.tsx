@@ -313,9 +313,10 @@ function Use({ item, content, sample, risks, flow }: { item: Item; content: Cont
               <div className="open">
                 <span>คัดลอกแล้วเปิด</span>
                 {platforms.map(p => <a key={p.id} className="btn small" href={p.url} target="_blank" rel="noreferrer" onClick={async e => {
-                  if (!blanks.some(f => f.required)) { copy('all', text); return; }
-                  e.preventDefault(); // the question comes first, then the tool
-                  if (await copy('all', text)) window.open(p.url, '_blank', 'noopener');
+                  e.preventDefault(); // the tool opens only once there is something to paste
+                  if (!await copy('all', text)) return;
+                  const tab = window.open(p.url, '_blank');
+                  if (tab) tab.opener = null; else hub.say(`คัดลอกแล้ว แต่เบราว์เซอร์ไม่ให้เปิด ${p.name} เปิดเองแล้ววางได้เลย`);
                 }}>{p.name}<ExternalLink size={14} aria-hidden="true" /></a>)}
               </div>
             )}

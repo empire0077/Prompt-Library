@@ -136,6 +136,11 @@ export default function App() {
     setTyped(q);
     if (q.trim().length > 1) waiting.current = setTimeout(() => search(q), 300);
   };
+  /** Another category is another page. The other filters chosen so far go along, and the focus stays on the list of categories. */
+  const toCategory = (slug: string, view: object) => {
+    show(slug ? `cat-${slug}` : 'explore', false, { view });
+    requestAnimationFrame(() => document.getElementById('f-category')?.focus({ preventScroll: true }));
+  };
   const toResults = () => document.getElementById('main')?.focus({ preventScroll: true });
   const closeItem = () => { if (stepsBack()) history.go(-stepsBack()); else show(page, true); };
 
@@ -213,7 +218,7 @@ export default function App() {
       </aside>
       <main id="main" tabIndex={-1}>
         {browse ? <Browse key={searching ? 'search' : page} query={query ?? ''} setQuery={search} types={page === 'skills' ? SKILLS : page === 'json' ? JSONS : page === 'prompts' ? PROMPTS : undefined}
-            category={catSlug} title={catSlug ? categoryOf(catSlug).name : searching ? TITLES.explore : TITLES[page]} />
+            category={catSlug} toCategory={catSlug || page === 'explore' ? toCategory : undefined} title={catSlug ? categoryOf(catSlug).name : searching ? TITLES.explore : TITLES[page]} />
           : page === 'json' ? <div className="page empty"><h1>JSON</h1><p>ที่เก็บไฟล์งานอัตโนมัติที่ส่งออกจากโปรแกรม เช่น n8n ตอนนี้ยังไม่มีรายการ</p><div className="row"><a className="btn main" href="#create">เพิ่มไฟล์ JSON</a><a className="btn" href="#prompts">ดู Prompts</a><a className="btn" href="#skills">ดู Skills</a></div></div>
           : page === 'workforce' ? <Workforce />
           : page === 'mine' ? <Mine />
