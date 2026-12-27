@@ -1,0 +1,76 @@
+/* The switch */
+.looks { position: fixed; z-index: 9; right: 20px; bottom: 20px; display: flex; padding: 4px; border-radius: 14px; background: var(--pop); box-shadow: 0 0 0 1px var(--edge), 0 8px 24px rgba(10, 13, 18, .2); white-space: nowrap; }
+.looks button { min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15px; color: var(--soft); }
+.looks button[aria-pressed=true] { background: var(--raised); color: var(--ink); font-weight: 600; }
+body:has(.save-bar) .looks { bottom: 88px; }
+@media (min-width: 1101px) { body:has(.save-bar) .looks { right: auto; left: 320px; bottom: 5px; } }
+@media (max-width: 760px) { .looks { right: 50%; translate: 50% 0; bottom: 12px; } .home .more-below { bottom: 72px; } .home .hero { padding-bottom: 124px; } }
+
+/* The calm look: a grey menu, white content, thin grey frames, a slight lift on what can be opened, and smaller type. */
+:root[data-look=calm] {
+  --bg: light-dark(#ffffff, #171a21);
+  --side: light-dark(#f5f5f6, #0f1116);
+  --side-on: light-dark(#e6e7ea, #232730);
+  --panel: light-dark(#ffffff, #1d212a);
+  --well: light-dark(#f7f7f8, #14171d);
+  --field: light-dark(#ffffff, #14171d);
+  --pop: light-dark(#ffffff, #1d212a);
+  --raised: light-dark(#f1f1f3, #292e39);
+  --raised-hover: light-dark(#e6e7ea, #353b48);
+  --line: light-dark(#e3e4e8, #303643);
+  --lift: 0 1px 2px light-dark(rgba(10, 13, 18, .05), rgba(0, 0, 0, .3)), 0 4px 12px light-dark(rgba(10, 13, 18, .05), rgba(0, 0, 0, .18));
+  --t-s: 14px;
+  --t: 15px;
+  --t-m: 17px;
+  --t-l: 19px;
+  --t-xl: clamp(21px, 2vw, 25px);
+  --t-hero: clamp(27px, 2.8vw, 36px);
+
+  .top nav a[aria-current] { color: var(--ink); }
+  .top nav a[aria-current] svg { color: var(--strong); }
+  .tile { background: color-mix(in srgb, var(--mark, var(--strong)) 10%, var(--panel)); color: var(--mark, var(--strong)); box-shadow: none; width: 44px; height: 44px; border-radius: 10px; }
+  .btn:not(.main, .danger, .on, .top *) { background: var(--panel); box-shadow: inset 0 0 0 1px light-dark(#d5d7dc, #3b4250); }
+  .btn:not(.main, .danger, .on, .top *):hover:not(:disabled) { background: var(--raised); }
+  .chip { background: none; border-color: light-dark(#d5d7dc, #3b4250); }
+  .chip:hover:not(.on) { background: var(--raised); }
+  .chip.on { background: var(--fill); border-color: var(--fill); }
+  .btn, .icon, input, select, textarea { border-radius: 8px; }
+  .big-search input { min-height: 62px; border-radius: 16px; border-color: light-dark(#8a8f99, #717680); }
+  .big-search button { width: 46px; height: 46px; border-radius: 11px; }
+
+  /* Cards */
+  .cover, .story, .kinds button, .choices button { box-shadow: var(--lift); }
+  .cover .tile { width: 40px; height: 40px; background: color-mix(in srgb, var(--strong) 9%, var(--panel)); }
+  .card > a:hover { transform: none; } .card > a:hover .cover { box-shadow: 0 2px 4px rgba(10, 13, 18, .06), 0 8px 22px light-dark(rgba(10, 13, 18, .1), rgba(0, 0, 0, .35)); }
+  .choices button { border: 1px solid var(--line); }
+
+  /* Home page: white, every list in a frame of its own; colour stays on the icons. */
+  .home > :not(.hero) { background: none; --raised: light-dark(#f1f1f3, #292e39); --line: light-dark(#e3e4e8, #303643); --cover: var(--panel); --hint: light-dark(#666b76, #a4a7ae); }
+  .home > .stories-band { margin: 0; padding: 32px 0 0; }
+  .home > .list { margin: 24px 0 0; padding: 20px 24px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--lift); }
+  .home h2 { font-size: var(--t-l); }
+  .home > .list .lines { margin-top: 8px; }
+  .home .line { padding: 9px 0; }
+  .home .story, .home .lead-story { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--lift); --panel: light-dark(#ffffff, #1d212a); --raised: light-dark(#f1f1f3, #292e39); --soft: light-dark(#535862, #c0c4cc); }
+  .home .story { min-height: 160px; }
+  .lead-story { --i-sky: light-dark(#fdeefb, #35182f); }
+  .lead-story .pill { background: var(--raised); }
+}
+/* With a mouse the menu and the controls sit closer together; fingers keep their 44 px. */
+@media (min-width: 1101px) and (pointer: fine) {
+  :root[data-look=calm] {
+    .btn, .btn.small, .chip, .filters select, .types button { min-height: 38px; }
+    .btn { padding: 6px 15px; } .btn.small { padding: 4px 12px; } .chip { padding: 3px 14px; }
+    .go .main, .early .main { min-height: 48px; }
+    .top nav a, .cat-nav button { min-height: 36px; padding-block: 5px; }
+    .modes button { min-height: 36px; }
+  }
+}
+@media (max-width: 760px) {
+  :root[data-look=calm] {
+    --t: 16px; --t-m: 17px; --t-l: 19px; --t-hero: 27px;
+    .home > .list { padding: 16px 16px 8px; margin-top: 18px; }
+    .home .story { min-height: 0; }
+    .big-search input { min-height: 60px; }
+  }
+}
