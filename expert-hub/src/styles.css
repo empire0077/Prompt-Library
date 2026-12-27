@@ -123,6 +123,7 @@ input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-colo
 .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px 22px; padding: 10px var(--gutter); background: var(--side); color: var(--side-ink); border-bottom: 1px solid var(--line); }
 .logo { flex: none; min-height: 44px; display: flex; align-items: center; gap: 10px; font: 600 var(--t-m)/1 var(--font); text-decoration: none; white-space: nowrap; }
 .logo svg { width: 32px; height: 32px; }
+.logo small { display: none; }
 .top nav { display: flex; gap: 4px; flex: none; }
 .top nav a { flex: none; display: flex; align-items: center; min-height: 44px; padding: 7px 11px; text-decoration: none; color: var(--side-soft); white-space: nowrap; border-radius: 10px; }
 .top nav a:hover { color: var(--side-ink); }
@@ -470,6 +471,7 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .top { border: 0; border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; width: 264px; flex-direction: column; align-items: stretch; gap: 0; padding: 20px 14px 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--side-soft) transparent; }
   .top > * { flex: none; }
   .logo { padding: 0 8px; margin-bottom: 18px; }
+  .logo small { display: block; margin-top: 3px; line-height: 1.5; color: var(--side-soft); }
   .top .search { margin-bottom: 12px; }
   .top nav { display: grid; gap: 2px; }
   .top nav a { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 8px; }
@@ -481,6 +483,8 @@ th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
   .top .cat-nav.open { flex: none; }
   .cat-nav button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 7px 10px; border-radius: 8px; color: var(--ink); font-weight: 600; text-align: left; }
   .cat-nav button svg { flex: none; }
+  .top .cat-nav a, .cat-nav button { font-size: var(--t-s); } /* a level below the main menu */
+  .top .cat-nav svg { width: 17px; height: 17px; margin: 0 1px; }
   .cat-nav button:hover { background: var(--side-on); }
   .top .cat-nav :focus-visible { outline-offset: -3px; }
   /* Larger than the links under it; the margin gives back the height, so that no category is pushed out of view. */

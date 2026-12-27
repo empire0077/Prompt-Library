@@ -28,11 +28,13 @@ const TITLES: Record<string, string> = {
   explore: 'สำรวจทั้งหมด', 'search/': 'สำรวจทั้งหมด', prompts: 'Prompts', skills: 'Skills', json: 'JSON', workforce: 'AI Workforce', mine: 'ของฉัน', approvals: 'รออนุมัติ', insights: 'สถิติ', create: 'สร้าง', edit: 'แก้ไข',
 };
 
+const SLOGAN = 'แชร์คำสั่ง AI หยิบใช้ได้เลย';
+
 export function Logo() {
   return (
-    <a className="logo" href="#home" aria-label="Prompt Hub หน้าแรก">
+    <a className="logo" href="#home" aria-label={`Prompt Hub ${SLOGAN} หน้าแรก`}>
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" style={{ fill: 'var(--brand)' }} /><path d="M9 7h14v18l-7-5-7 5z" fill="#fff" /><rect x="12" y="11" width="8" height="3" style={{ fill: 'var(--brand)' }} /></svg>
-      <span>Prompt Hub</span>
+      <span>Prompt Hub<small>{SLOGAN}</small></span>
     </a>
   );
 }
